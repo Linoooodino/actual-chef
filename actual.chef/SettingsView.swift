@@ -1,0 +1,53 @@
+//
+//  SettingsView.swift
+//  MyApp
+//
+//  Created by Lino Kaethner on 27.12.26.
+//
+
+
+import SwiftUI
+import SwiftData
+
+struct SettingsView: View {
+    @Environment(\.modelContext) private var context
+    @Query(sort: \Gadget.name) private var gadgets: [Gadget]
+    @AppStorage("chefName") private var name = ""
+    @AppStorage("kitchenName") private var kitchenName = "Kitchen 1"
+    @AppStorage("level") private var level = "Home cook"
+    @AppStorage("coaching") private var coaching = "Hints"
+
+    private var notOwned: [String] {
+        allGadgets.filter { item in !gadgets.contains { $0.name == item } }
+    }
+
+    var body: some View {
+        Form {
+            Section("Chef") {
+                TextField("Your name", text: $name)
+                Picker("Cooking level", selection: $level) {
+                    ForEach(cookingLevels, id: \.self) { Text($0) }
+                }
+            }
+            Section("In your kitchen (swipe to remove)") {
+                ForEach(gadgets) { Text($0.name) }
+                    .onDelete { offsets in
+                        for index in offsets { context.delete(gadgets[index]) }
+                    }
+                Menu("Add gadget") {
+                    ForEach(notOwned, id: \.self) { item in
+                        Button(item) { context.insert(Gadget(name: item)) }
+                    }
+                }
+            }
+            Section("Kitchen") {
+                TextField("Kitchen name", text: $kitchenName)
+                Picker("Coaching", selection: $coaching) {
+                    ForEach(coachingStyles, id: \.self) { Text($0) }
+                }
+            }
+            MusicVoiceSections()
+        }
+        .navigationTitle("Settings")
+    }
+}
