@@ -1,0 +1,164 @@
+//
+//  Offers.swift
+//  MyApp
+//
+//  Weekly offers of your supermarket chain, kept only on this iPhone.
+//  No prices, no leaflet images, no network: offers come from a leaflet you scan,
+//  ones you type in, or demo data. A kaufDA source can be added later as another
+//  `OfferSource`, but only with their written permission and documentation.
+//
+
+import Foundation
+
+/// One product on offer at a chain.
+nonisolated struct StoreOffer: Codable, Identifiable, Equatable, Sendable {
+    enum Source: String, Codable, Sendable { case leaflet, manual, demo }
+
+    var id = UUID()
+    /// Chain display name, e.g. "REWE".
+    var chain: String
+    /// The product as written in the leaflet, e.g. "Weihenstephan H-Milch 3,5 %".
+    var product: String
+    /// The shopping-list name it matches ("Milk"), or nil if it matches nothing.
+    var item: String?
+    var validFrom: Date
+    var validUntil: Date
+    var source: Source
+
+    /// Valid on this day (from the start of `validFrom` to the end of `validUntil`).
+    func isValid(on date: Date = .now, calendar: Calendar = .current) -> Bool {
+        let start = calendar.startOfDay(for: validFrom)
+        let end = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: validUntil)) ?? validUntil
+        return date >= start && date < end
+    }
+}
+
+/// Anywhere offers can come from. Today: offers saved on the phone and demo offers.
+protocol OfferSource {
+    var name: String { get }
+    func offers(for chain: String) async throws -> [StoreOffer]
+}
+
+/// Offers you scanned or typed, saved as JSON in UserDefaults like `MyStore`.
+struct SavedOffers: OfferSource {
+    static let key = "storeOffers"
+    var defaults: UserDefaults = .standard
+    var name: String { "On this iPhone" }
+
+    func offers(for chain: String) async throws -> [StoreOffer] {
+        load().filter { $0.chain == chain }
+    }
+
+    func load() -> [StoreOffer] { Self.decode(defaults.data(forKey: Self.key)) }
+
+    func save(_ offers: [StoreOffer]) {
+        defaults.set(try? JSONEncoder().encode(offers), forKey: Self.key)
+    }
+
+    /// Adds offers, replacing older ones for the same chain and list item so nothing is doubled.
+    func add(_ new: [StoreOffer]) {
+        var all = load()
+        for offer in new {
+            all.removeAll { $0.chain == offer.chain && $0.product.caseInsensitiveCompare(offer.product) == .orderedSame }
+            all.append(offer)
+        }
+        save(all)
+    }
+
+    /// Forgets offers that ended more than a week ago.
+    func removeExpired(now: Date = .now) {
+        let cutoff = Calendar.current.date(byAdding: .day, value: -7, to: now) ?? now
+        save(load().filter { $0.validUntil >= cutoff })
+    }
+
+    static func decode(_ data: Data?) -> [StoreOffer] {
+        data.flatMap { try? JSONDecoder().decode([StoreOffer].self, from: $0) } ?? []
+    }
+}
+
+/// A few made-up offers for showing the app.
+struct DemoOfferSource: OfferSource {
+    var name: String { "Demo" }
+    var now: Date = .now
+
+    func offers(for chain: String) async throws -> [StoreOffer] {
+        let until = OfferDates.comingSaturday(from: now)
+        let products: [(String, String?)] = [
+            ("Weihenstephan H-Milch 3,5 %", "Milk"), ("Barilla Spaghetti No. 5", "Pasta"),
+            ("Rispentomaten", "Tomatoes"), ("Kerrygold Irische Butter", "Butter"),
+            ("Oatly Haferdrink", "Oat milk"), ("Ariel Waschmittel", nil),
+        ]
+        return products.map {
+            StoreOffer(chain: chain, product: $0.0, item: $0.1, validFrom: now, validUntil: until, source: .demo)
+        }
+    }
+}
+
+enum OfferDates {
+    /// The coming Saturday (today if it is Saturday): leaflets usually run Monday to Saturday.
+    static func comingSaturday(from date: Date = .now, calendar: Calendar = .current) -> Date {
+        let day = calendar.startOfDay(for: date)
+        let weekday = calendar.component(.weekday, from: day)          // 1 = Sunday … 7 = Saturday
+        return calendar.date(byAdding: .day, value: (7 - weekday + 7) % 7, to: day) ?? day
+    }
+}
+
+/// Which chain a store belongs to, from its name.
+enum StoreChain {
+    /// Display names for the keywords in `StoreLinks.chains`.
+    private static let names: [String: String] = [
+        "rewe": "REWE", "edeka": "EDEKA", "lidl": "Lidl", "aldi süd": "Aldi Süd", "aldi sud": "Aldi Süd",
+        "aldi nord": "Aldi Nord", "aldi": "Aldi", "kaufland": "Kaufland", "penny": "Penny", "netto": "Netto",
+        "norma": "Norma", "globus": "Globus", "tegut": "tegut",
+    ]
+
+    /// "REWE City Alexanderplatz" → "REWE". Only whole words count, so "Brewery" isn't REWE.
+    static func chain(forStoreNamed name: String) -> String? {
+        let words = OfferMatching.key(name).split(separator: " ").map(String.init)
+        for chain in StoreLinks.chains {
+            let keyword = OfferMatching.key(chain.keyword).split(separator: " ").map(String.init)
+            let found = words.indices.contains { start in
+                start + keyword.count <= words.count && Array(words[start..<start + keyword.count]) == keyword
+            }
+            if found { return names[chain.keyword] }
+        }
+        return nil
+    }
+}
+
+/// Matching offers to the shopping list: always the whole name, never part of it.
+enum OfferMatching {
+    /// "  H-Milch,  3,5 % " → "h milch 3 5": lower case, no accents, punctuation as spaces, single spaces.
+    static func key(_ text: String) -> String {
+        let folded = text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "de_DE"))
+        let spaced = folded.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) ? Character($0) : " " }
+        return String(spaced).split(separator: " ").joined(separator: " ")
+    }
+
+    /// Other whole names for catalog items, as the model or a person might write them.
+    private static let synonyms: [String: String] = [
+        "spaghetti": "Pasta", "penne": "Pasta", "noodles": "Pasta", "fusilli": "Pasta",
+        "chicken breast": "Chicken", "chicken fillet": "Chicken", "minced beef": "Minced meat", "mince": "Minced meat",
+        "ground beef": "Minced meat", "oat drink": "Oat milk", "tomato": "Tomatoes", "cherry tomatoes": "Tomatoes",
+        "banana": "Bananas", "apple": "Apples", "potato": "Potatoes", "onion": "Onions", "carrot": "Carrots",
+        "lemon": "Lemons", "pepper": "Peppers", "bell peppers": "Peppers", "egg": "Eggs", "yoghurt": "Yogurt",
+        "chocolate bar": "Chocolate", "chips": "Crisps", "biscuits": "Cookies", "juice": "Orange juice",
+    ]
+
+    /// The catalog name for an English shopping name, or nil. "Oat milk" stays "Oat milk", never "Milk".
+    static func catalogName(for english: String) -> String? {
+        let wanted = key(english)
+        guard !wanted.isEmpty else { return nil }
+        if let item = GroceryCatalog.allItems.first(where: { key($0.name) == wanted }) { return item.name }
+        return synonyms[wanted]
+    }
+
+    /// The offer for a list item at your chain today, if there is one.
+    static func offer(for itemName: String, chain: String?, in offers: [StoreOffer], on date: Date = .now) -> StoreOffer? {
+        guard let chain else { return nil }
+        let wanted = key(itemName)
+        return offers.first { offer in
+            offer.chain == chain && offer.isValid(on: date) && offer.item.map(key) == wanted
+        }
+    }
+}

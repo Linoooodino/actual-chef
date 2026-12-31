@@ -86,3 +86,47 @@ enum ChefAI {
                                          generating: PlaylistIdea.self).content
     }
 }
+
+// MARK: - Leaflets (Prospekte)
+
+@Generable
+nonisolated struct LeafletProduct {
+    @Guide(description: "The product name exactly as printed, without price, brand slogan or amount")
+    var printed: String
+    @Guide(description: "Short English shopping name, like 'Milk', 'Oat milk', 'Pasta', 'Chicken'. Empty if it is not food or drink")
+    var english: String
+}
+
+@Generable
+nonisolated struct LeafletProducts {
+    @Guide(description: "Every food or drink product on offer", .maximumCount(40))
+    var products: [LeafletProduct]
+}
+
+extension ChefAI {
+    private static let leafletInstructions = """
+        You read German supermarket leaflets (Prospekte). List the products on offer. \
+        Copy each product name as printed. Give a short English shopping name for each. \
+        Ignore prices, page numbers, slogans, opening hours and non-food.
+        """
+
+    /// Reads a leaflet screenshot directly with the on-device model.
+    static func leafletProducts(in image: CGImage) async throws -> [LeafletProduct] {
+        let session = LanguageModelSession(instructions: leafletInstructions)
+        return try await session.respond(generating: LeafletProducts.self) {
+            "List the food and drink products on offer in this leaflet."
+            Attachment(image)
+        }.content.products
+    }
+
+    /// Turns leaflet text (read by Vision) into products, a few lines at a time so long pages fit.
+    static func leafletProducts(fromLines lines: [String]) async throws -> [LeafletProduct] {
+        var all: [LeafletProduct] = []
+        for chunk in stride(from: 0, to: lines.count, by: 25).map({ Array(lines[$0..<min($0 + 25, lines.count)]) }) {
+            let session = LanguageModelSession(instructions: leafletInstructions)
+            let text = chunk.joined(separator: "\n")
+            all += try await session.respond(to: "Leaflet text:\n\(text)", generating: LeafletProducts.self).content.products
+        }
+        return all
+    }
+}

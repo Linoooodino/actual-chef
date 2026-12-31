@@ -585,3 +585,64 @@ struct ScanReviewTests {
         #expect(names == ["Eggs", "Milk"])
     }
 }
+
+@Suite("Store offers")
+@MainActor
+struct StoreOfferTests {
+    private let monday = Calendar.current.date(from: DateComponents(year: 2027, month: 1, day: 4, hour: 10))!
+
+    private func offer(_ item: String?, chain: String = "REWE", until days: Int = 5) -> StoreOffer {
+        StoreOffer(chain: chain, product: item ?? "Test", item: item, validFrom: monday,
+                   validUntil: monday.addingTimeInterval(Double(days) * 86_400), source: .manual)
+    }
+
+    @Test func chainComesFromTheStoreName() {
+        #expect(StoreChain.chain(forStoreNamed: "REWE City Alexanderplatz") == "REWE")
+        #expect(StoreChain.chain(forStoreNamed: "ALDI SÜD Filiale") == "Aldi Süd")
+        #expect(StoreChain.chain(forStoreNamed: "Aldi") == "Aldi")
+        #expect(StoreChain.chain(forStoreNamed: "Brewery Kreuzberg") == nil)        // whole words only
+        #expect(StoreChain.chain(forStoreNamed: "Asia Markt") == nil)
+    }
+
+    @Test func otherChainsDontCount() {
+        let offers = [offer("Milk", chain: "Lidl")]
+        #expect(OfferMatching.offer(for: "Milk", chain: "REWE", in: offers, on: monday) == nil)
+        #expect(OfferMatching.offer(for: "Milk", chain: "Lidl", in: offers, on: monday) != nil)
+        #expect(OfferMatching.offer(for: "Milk", chain: nil, in: offers, on: monday) == nil)
+    }
+
+    @Test func expiredOffersDontCount() {
+        let offers = [offer("Milk", until: 2)]
+        #expect(OfferMatching.offer(for: "Milk", chain: "REWE", in: offers, on: monday.addingTimeInterval(2 * 86_400)) != nil)
+        #expect(OfferMatching.offer(for: "Milk", chain: "REWE", in: offers, on: monday.addingTimeInterval(3 * 86_400)) == nil)
+        #expect(OfferMatching.offer(for: "Milk", chain: "REWE", in: offers, on: monday.addingTimeInterval(-86_400)) == nil)
+    }
+
+    @Test func oatMilkNeverTagsMilk() {
+        let offers = [offer("Oat milk")]
+        #expect(OfferMatching.offer(for: "Milk", chain: "REWE", in: offers, on: monday) == nil)
+        #expect(OfferMatching.offer(for: "oat  milk", chain: "REWE", in: offers, on: monday) != nil)
+        #expect(OfferMatching.catalogName(for: "Oat milk") == "Oat milk")
+        #expect(OfferMatching.catalogName(for: "Spaghetti") == "Pasta")
+        #expect(OfferMatching.catalogName(for: "Milk chocolate") == nil)
+    }
+
+    @Test func offersAreSavedAndLoaded() throws {
+        let defaults = try #require(UserDefaults(suiteName: "ChefTests.offers"))
+        defaults.removePersistentDomain(forName: "ChefTests.offers")
+        let store = SavedOffers(defaults: defaults)
+        let first = offer("Milk")
+        store.add([first, offer("Butter")])
+        store.add([first])                                         // the same product again isn't doubled
+        let loaded = store.load()
+        #expect(loaded.count == 2)
+        #expect(loaded.contains(first))
+    }
+
+    @Test func validUntilDefaultsToTheComingSaturday() {
+        let saturday = OfferDates.comingSaturday(from: monday)
+        #expect(Calendar.current.component(.weekday, from: saturday) == 7)
+        #expect(Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: monday), to: saturday).day == 5)
+        #expect(OfferDates.comingSaturday(from: saturday) == saturday)
+    }
+}
