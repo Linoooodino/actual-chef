@@ -189,7 +189,7 @@ struct AddRatingView: View {
 }
 
 #Preview {
-    let container = try! ModelContainer(for: Meal.self, PantryItem.self, ShoppingItem.self,
+    let container = try! ModelContainer(for: Meal.self, ProjectMessage.self, PantryItem.self, ShoppingItem.self,
                                         configurations: ModelConfiguration(isStoredInMemoryOnly: true))
     SampleData.insert(into: container.mainContext)
     return NavigationStack { FriendsView() }

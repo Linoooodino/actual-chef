@@ -1,5 +1,11 @@
 # Progress (newest first)
 
+## Session, 31 December 2026 (evening)
+- Done: Friends chats stage 1 (data only, nothing new on screen). New `ProjectMessage` (text, date, author, photo, meal or plan). Meals and plans have `cookedWith` and `messages` (deleting a dish deletes its messages). "I cooked it" now moves the chat and friends to the journal entry before deleting the plan (`DishChat.journal`). Rules for the chat list in `DishChat.swift`: newest activity, second line, "waiting for". 111 tests pass.
+- Also today: chrome icon and moving chrome hat on the starting screen, quote readable 3 s, music stage 1 (grouped genres, YouTube Music, music button in cooking and shopping mode), voice works on silent, centred "How much?" card, amounts and auto-sorting in At home.
+- Works on the phone: not checked yet. Check that old meals, plans and ratings survive installing over the old app.
+- Next: Friends stage 2 (chat list and search). Paint colours stage 1 waits for OK.
+
 ## State on 31 December 2026 (code review of GitHub commit a2a0493, not built or run)
 Repo: github.com/Linoooodino/actual-chef. The real app is far beyond the starter code; project is `actual.chef.xcodeproj`, code in `actual.chef/`.
 

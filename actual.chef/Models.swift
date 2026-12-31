@@ -60,6 +60,10 @@ nonisolated struct SenseNote: Codable, Hashable, Sendable {
     var steps: [PlanStep]
     var senseNotes: [SenseNote]
     @Relationship(deleteRule: .cascade, inverse: \FriendRating.meal) var ratings: [FriendRating] = []
+    /// Friends you cooked or ate it with. Has a default so old data migrates.
+    var cookedWith: [String] = []
+    /// The chat about this dish. Deleting the meal deletes its messages (not the friends).
+    @Relationship(deleteRule: .cascade, inverse: \ProjectMessage.meal) var messages: [ProjectMessage] = []
 
     init(title: String, date: Date = .now, steps: [PlanStep] = []) {
         self.title = title; self.date = date; self.steps = steps
@@ -74,6 +78,10 @@ nonisolated struct SenseNote: Codable, Hashable, Sendable {
     var platform: String
     var playlistQueries: [String]
     var playlistLink: String
+    /// Friends you're cooking it with. Has a default so old data migrates.
+    var cookedWith: [String] = []
+    /// The chat while planning. Moves to the meal when you cook it (see `DishChat.journal`).
+    @Relationship(deleteRule: .cascade, inverse: \ProjectMessage.plan) var messages: [ProjectMessage] = []
 
     init(title: String, date: Date = .now, steps: [PlanStep] = [], platform: String = "Spotify") {
         self.title = title; self.date = date; self.steps = steps; self.platform = platform
@@ -92,4 +100,22 @@ nonisolated struct SenseNote: Codable, Hashable, Sendable {
         self.friend = friend; self.stars = stars; self.comment = comment
         self.meal = meal; date = .now
     }
+}
+
+/// One message in a dish's chat: something you sent or noted, or a friend's reply you added.
+/// Chef never receives messages itself; replies are always typed or pasted in by you.
+@Model final class ProjectMessage {
+    var text: String = ""
+    var date: Date = Date.now
+    /// Who wrote it. Empty means you.
+    var author: String = ""
+    @Attribute(.externalStorage) var photo: Data?
+    var meal: Meal?
+    var plan: ProjectPlan?
+
+    init(text: String, author: String = "", date: Date = .now, photo: Data? = nil) {
+        self.text = text; self.author = author; self.date = date; self.photo = photo
+    }
+
+    var isMine: Bool { author.isEmpty }
 }

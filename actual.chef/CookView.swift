@@ -719,7 +719,7 @@ struct MusicSection: View {
 
 #Preview("Cook") {
     NavigationStack { CookView() }
-        .modelContainer(for: [Meal.self, PantryItem.self, ShoppingItem.self], inMemory: true)
+        .modelContainer(for: [Meal.self, ProjectMessage.self, PantryItem.self, ShoppingItem.self], inMemory: true)
 }
 
 #Preview("Cooking session") {
@@ -728,7 +728,7 @@ struct MusicSection: View {
                  senseQuestion: "Does the garlic smell nutty?"),
         PlanStep(text: "Add the tomatoes"),
     ])
-    .modelContainer(for: Meal.self, inMemory: true)
+    .modelContainer(for: [Meal.self, ProjectMessage.self], inMemory: true)
 }
 
 /// Runs cooking timers on the iPhone's own timer (AlarmKit): it counts down on the Lock Screen and in the

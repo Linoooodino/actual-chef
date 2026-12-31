@@ -431,7 +431,7 @@ struct PantryEditView: View {
 
 
 #Preview {
-    let container = try! ModelContainer(for: Meal.self, PantryItem.self, ShoppingItem.self, ProjectPlan.self,
+    let container = try! ModelContainer(for: Meal.self, ProjectMessage.self, PantryItem.self, ShoppingItem.self, ProjectPlan.self,
                                         configurations: ModelConfiguration(isStoredInMemoryOnly: true))
     SampleData.insert(into: container.mainContext)
     return NavigationStack { ShopView() }
@@ -439,7 +439,7 @@ struct PantryEditView: View {
 }
 
 #Preview("At home") {
-    let container = try! ModelContainer(for: Meal.self, PantryItem.self, ShoppingItem.self, ProjectPlan.self,
+    let container = try! ModelContainer(for: Meal.self, ProjectMessage.self, PantryItem.self, ShoppingItem.self, ProjectPlan.self,
                                         configurations: ModelConfiguration(isStoredInMemoryOnly: true))
     SampleData.insert(into: container.mainContext)
     return NavigationStack { PantryList() }

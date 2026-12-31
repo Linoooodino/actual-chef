@@ -486,9 +486,9 @@ struct PlanCard: View {
     }
 
     /// Turns the plan into a journal entry and removes it from the plan list.
+    /// Keeps the chat and who you cooked with: they move to the new journal entry before the plan goes.
     private func journalIt() {
-        context.insert(Meal(title: plan.title, date: plan.date, steps: plan.steps))
-        context.delete(plan)
+        DishChat.journal(plan, in: context)
     }
 }
 
@@ -600,7 +600,7 @@ struct CalendarEventEditor: UIViewControllerRepresentable {
 }
 
 #Preview("Today") {
-    let container = try! ModelContainer(for: Meal.self, ProjectPlan.self, PantryItem.self, ShoppingItem.self,
+    let container = try! ModelContainer(for: Meal.self, ProjectMessage.self, ProjectPlan.self, PantryItem.self, ShoppingItem.self,
                                         configurations: ModelConfiguration(isStoredInMemoryOnly: true))
     SampleData.insert(into: container.mainContext)
     return NavigationStack { JournalView() }
@@ -608,7 +608,7 @@ struct CalendarEventEditor: UIViewControllerRepresentable {
 }
 
 #Preview("History") {
-    let container = try! ModelContainer(for: Meal.self, ProjectPlan.self, PantryItem.self, ShoppingItem.self,
+    let container = try! ModelContainer(for: Meal.self, ProjectMessage.self, ProjectPlan.self, PantryItem.self, ShoppingItem.self,
                                         configurations: ModelConfiguration(isStoredInMemoryOnly: true))
     SampleData.insert(into: container.mainContext)
     return NavigationStack { JournalHistoryView() }

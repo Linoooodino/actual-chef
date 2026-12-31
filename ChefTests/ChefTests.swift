@@ -14,7 +14,7 @@ import Testing
 @MainActor
 private func makeContainer() throws -> ModelContainer {
     try ModelContainer(for: Gadget.self, PantryItem.self, ShoppingItem.self,
-                       Meal.self, ProjectPlan.self, FriendRating.self,
+                       Meal.self, ProjectPlan.self, FriendRating.self, ProjectMessage.self,
                        configurations: ModelConfiguration(isStoredInMemoryOnly: true))
 }
 
@@ -767,5 +767,88 @@ struct AtHomeAddingTests {
         #expect(item.amount == "2×")
         #expect(item.icon == GroceryCatalog.emoji(for: "Milk"))
         #expect(PantryLogic.accessibilityText(item).hasPrefix("2× Milk"))
+    }
+}
+
+@MainActor
+struct DishChatTests {
+    private let day = Date(timeIntervalSince1970: 1_800_000_000)
+    private func at(_ minutes: Double) -> Date { day.addingTimeInterval(minutes * 60) }
+
+    @Test func cookingAPlanKeepsItsChat() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let plan = ProjectPlan(title: "Pizza", date: at(0))
+        plan.cookedWith = ["Mia", "Sam"]
+        context.insert(plan)
+        let question = ProjectMessage(text: "Who brings basil?", date: at(1))
+        let answer = ProjectMessage(text: "Me!", author: "Mia", date: at(2))
+        context.insert(question); context.insert(answer)
+        plan.messages = [question, answer]
+        try context.save()
+
+        let meal = DishChat.journal(plan, in: context)
+        try context.save()
+
+        #expect(try context.fetch(FetchDescriptor<ProjectPlan>()).isEmpty)
+        let messages = try context.fetch(FetchDescriptor<ProjectMessage>())
+        #expect(messages.count == 2)
+        #expect(messages.allSatisfy { $0.meal === meal && $0.plan == nil })
+        #expect(meal.cookedWith == ["Mia", "Sam"])
+        #expect(meal.title == "Pizza")
+    }
+
+    @Test func deletingADishDeletesItsMessagesButNotOthers() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let pasta = Meal(title: "Pasta"), soup = Meal(title: "Soup")
+        context.insert(pasta); context.insert(soup)
+        let a = ProjectMessage(text: "More garlic?"), b = ProjectMessage(text: "Too salty")
+        context.insert(a); context.insert(b)
+        pasta.messages = [a]; soup.messages = [b]
+        try context.save()
+
+        context.delete(pasta)
+        try context.save()
+        #expect(try context.fetch(FetchDescriptor<ProjectMessage>()).map(\.text) == ["Too salty"])
+    }
+
+    @Test func oldMealsStartWithNoChat() {
+        let meal = Meal(title: "Old meal")
+        #expect(meal.cookedWith.isEmpty)
+        #expect(meal.messages.isEmpty)
+    }
+
+    @Test func secondLineShowsLastThingSaid() {
+        let items = [DishChat.Item(author: "", date: at(1), text: "More garlic next time?"),
+                     DishChat.Item(author: "Mia", date: at(2), text: "Best pasta", stars: 5)]
+        #expect(DishChat.preview(items: items, cookedWith: ["Mia"]) == "Mia: ★ 5 Best pasta")
+        #expect(DishChat.preview(items: Array(items.prefix(1)), cookedWith: []) == "You: More garlic next time?")
+    }
+
+    @Test func secondLineWithoutMessages() {
+        #expect(DishChat.preview(items: [], cookedWith: ["Mia", " sam ", "mia", ""]) == "Cooked with Mia, sam")
+        #expect(DishChat.preview(items: [], cookedWith: []) == "Just you")
+    }
+
+    @Test func waitingOnlyAfterYouSaidSomething() {
+        let friends = ["Mia", "Sam"]
+        #expect(DishChat.waitingFor(cookedWith: friends, items: []).isEmpty)
+
+        let asked = [DishChat.Item(author: "", date: at(1), text: "How was it?")]
+        #expect(DishChat.waitingFor(cookedWith: friends, items: asked) == ["Mia", "Sam"])
+
+        let miaRated = asked + [DishChat.Item(author: "mia", date: at(2), text: "", stars: 5)]
+        #expect(DishChat.waitingFor(cookedWith: friends, items: miaRated) == ["Sam"])
+
+        let askedAgain = miaRated + [DishChat.Item(author: "", date: at(3), text: "Again Friday?")]
+        #expect(DishChat.waitingFor(cookedWith: friends, items: askedAgain) == ["Mia", "Sam"])
+    }
+
+    @Test func newestActivityFirst() {
+        let planned = DishChat.lastActivity(dishDate: at(100), items: [])
+        let chatty = DishChat.lastActivity(dishDate: at(0), items: [DishChat.Item(author: "Mia", date: at(200), text: "Hi")])
+        let quiet = DishChat.lastActivity(dishDate: at(50), items: [])
+        #expect([quiet, planned, chatty].sorted(by: >) == [chatty, planned, quiet])
     }
 }

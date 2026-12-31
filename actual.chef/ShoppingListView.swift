@@ -638,7 +638,7 @@ struct CategoryGrid: View {
 }
 
 #Preview("Shopping list") {
-    let container = try! ModelContainer(for: Meal.self, PantryItem.self, ShoppingItem.self, ProjectPlan.self,
+    let container = try! ModelContainer(for: Meal.self, ProjectMessage.self, PantryItem.self, ShoppingItem.self, ProjectPlan.self,
                                         configurations: ModelConfiguration(isStoredInMemoryOnly: true))
     SampleData.insert(into: container.mainContext)
     return NavigationStack {
@@ -650,7 +650,7 @@ struct CategoryGrid: View {
 }
 
 #Preview("With offers") {
-    let container = try! ModelContainer(for: Meal.self, PantryItem.self, ShoppingItem.self, ProjectPlan.self,
+    let container = try! ModelContainer(for: Meal.self, ProjectMessage.self, PantryItem.self, ShoppingItem.self, ProjectPlan.self,
                                         configurations: ModelConfiguration(isStoredInMemoryOnly: true))
     SampleData.insert(into: container.mainContext)
     container.mainContext.insert(ShoppingItem(name: "Milk", aisle: "Dairy & Eggs"))
