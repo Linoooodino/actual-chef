@@ -1,0 +1,30 @@
+# Progress (newest first)
+
+## State on 31 December 2026 (code review of GitHub commit a2a0493, not built or run)
+Repo: github.com/Linoooodino/actual-chef. The real app is far beyond the starter code; project is `actual.chef.xcodeproj`, code in `actual.chef/`.
+
+Works in code: 4 tabs, top-left pill, 4-step onboarding, splash quotes, voice/typed plan, step-by-step cooking with read-aloud and hands-free, pantry + fridge scan, shopping list (plus store reminder, widget, Siri), journal + calendar, friend ratings, settings.
+
+Missing from spec.md:
+- Project plan: visible "Add project plan" button (only "Plan a meal" in + menu), playlist (model fields unused), Cook/edit on a plan, spoken or recipe steps
+- Music: only Spotify and Apple Music; not inside cooking mode
+- Cook: next-plan card, inspiration, editable steps, old sense notes on the next cook, Hints/Coach/Teacher behave the same, no sense checks or timers with AI off
+- Shop: edit items and best-by date (only sample data sets it), sorting, icon grid, review before adding scans, receipts
+- Friends: named "Friends" not Messages, no send button on the tab (share is text only), no per-dish average
+- Journal photos from library only; Cook/Friends colours swapped versus spec
+
+Bugs seen: changing step cancels the timer; timer has no sound or notification. README lists folders and a project name that don't exist.
+
+## State on 27 December 2026
+- Ticked: Mac and Xcode updated, iPhone on iOS 27, old Xcode project dropped if broken
+- Open: empty app on the phone, GitHub repo, starter code added, 3 recipes
+- Starter Swift code written but never compiled
+- AI risk test: not done yet
+- App icon (light and dark) made on 31 December: chef-app-icon.zip. Black and white glass outline of the chef hat, no circle or colour (the coloured version was rejected); flat layers for Icon Composer included
+
+## Entry template
+### Session N, date
+- Done:
+- Works on the phone:
+- Broken or open:
+- Next:
