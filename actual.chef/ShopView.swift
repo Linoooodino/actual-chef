@@ -44,8 +44,17 @@ struct PantryList: View {
     @State private var addedToList = 0
     @State private var scanItem: PhotosPickerItem?
     @State private var isShowingCamera = false
+    @State private var isShowingLibrary = false
+    @State private var isShowingDocumentCamera = false
+    /// What the next photo is of: "Fridge", "Shelf", "Freezer" or `receipt`.
+    @State private var scanKind = "Fridge"
     /// The photo to scan, from the camera or the library. Setting it starts a scan.
     @State private var scanPhoto: Data?
+    /// Receipt pages from the document camera, held in memory only.
+    @State private var receiptPages: [CGImage]?
+    /// Shopping list items the last receipt seems to show, waiting for "Tick off?".
+    @State private var tickOff: [ShoppingItem] = []
+    private static let receipt = "Receipt"
     @State private var isScanning = false
     @State private var scanMessage: String?
     /// What the last scan found, waiting for you to check it.
@@ -103,7 +112,22 @@ struct PantryList: View {
             ScanReviewView(rows: review ?? []) { rows in
                 let added = ScanReview.add(rows, existing: items, in: context)
                 scanMessage = added == 0 ? "Nothing new added." : "Added \(added) item\(added == 1 ? "" : "s")."
+                if scanKind == Self.receipt {
+                    tickOff = ReceiptReader.listItems(matching: rows.filter(\.include).map(\.name), in: shoppingItems)
+                }
             }
+        }
+        .confirmationDialog(tickOffTitle, isPresented: Binding(get: { !tickOff.isEmpty },
+                                                               set: { if !$0 { tickOff = [] } }),
+                            titleVisibility: .visible) {
+            Button("Tick off") {
+                // Already added to "At home" above, so only the list is ticked.
+                for item in tickOff { _ = ShoppingActions.buy(item, pantry: items, toPantry: false, in: context) }
+                tickOff = []
+            }
+            Button("Not now", role: .cancel) { tickOff = [] }
+        } message: {
+            Text(tickOff.map(\.name).joined(separator: ", "))
         }
         .sheet(item: $editing) { item in
             PantryEditView(item: item, onRunningLow: { runningLow(item) })
@@ -111,11 +135,27 @@ struct PantryList: View {
         .task(id: scanItem) {
             // Library photo picked: load it, then hand it to the scan.
             guard let scanItem else { return }
-            scanPhoto = try? await scanItem.loadTransferable(type: Data.self)
-            if scanPhoto == nil { scanMessage = "Couldn't read that photo." }
+            let data = try? await scanItem.loadTransferable(type: Data.self)
             self.scanItem = nil
+            if scanKind == Self.receipt {
+                // Receipts need full resolution for the small print.
+                if let image = data.flatMap(ReceiptReader.uprightImage) { receiptPages = [image] }
+                else { scanMessage = "Couldn't read that photo." }
+            } else {
+                scanPhoto = data
+                if data == nil { scanMessage = "Couldn't read that photo." }
+            }
         }
         .task(id: scanPhoto) { await scan() }
+        .task(id: receiptPages?.count) { await readReceipt() }
+        .photosPicker(isPresented: $isShowingLibrary, selection: $scanItem, matching: .images)
+        .fullScreenCover(isPresented: $isShowingDocumentCamera) {
+            DocumentCamera { pages in
+                isShowingDocumentCamera = false
+                if !pages.isEmpty { receiptPages = pages }
+            }
+            .ignoresSafeArea()
+        }
         .fullScreenCover(isPresented: $isShowingCamera) {
             CameraPicker { data in
                 isShowingCamera = false
@@ -145,23 +185,35 @@ struct PantryList: View {
         .glassEffect(in: .rect(cornerRadius: 20))
     }
 
+    /// One Scan button: say what you're photographing, then take a photo or pick one.
     @ViewBuilder private var scanRow: some View {
-        if let reason = ChefAI.unavailableReason {
-            AIUnavailableBanner(reason: reason)
-        } else {
-            HStack {
-                if CameraPicker.isAvailable {
-                    Button("Photo", systemImage: "camera") { isShowingCamera = true }
+        HStack {
+            Menu {
+                ForEach(pantryPlaces, id: \.self) { kind in
+                    Menu(PantryLogic.displayName(for: kind)) { sourceButtons(for: kind) }
+                        .disabled(ChefAI.unavailableReason != nil)
                 }
-                PhotosPicker(selection: $scanItem, matching: .images) {
-                    Label("From library", systemImage: "photo.on.rectangle")
-                }
-                if isScanning { Spacer(); ProgressView() }
+                Menu("Receipt") { sourceButtons(for: Self.receipt) }
+            } label: {
+                Label("Scan", systemImage: "camera.viewfinder")
             }
             .buttonStyle(.glass)
-            .font(.subheadline)
             .disabled(isScanning)
+            if isScanning { Spacer(); ProgressView() }
         }
+        .font(.subheadline)
+        if let reason = ChefAI.unavailableReason {
+            AIUnavailableBanner(reason: reason + " You can still scan a receipt and pick the lines yourself.")
+        }
+    }
+
+    @ViewBuilder private func sourceButtons(for kind: String) -> some View {
+        if kind == Self.receipt, DocumentCamera.isAvailable {
+            Button("Scan receipt", systemImage: "doc.viewfinder") { scanKind = kind; isShowingDocumentCamera = true }
+        } else if kind != Self.receipt, CameraPicker.isAvailable {
+            Button("Take photo", systemImage: "camera") { scanKind = kind; isShowingCamera = true }
+        }
+        Button("From library", systemImage: "photo.on.rectangle") { scanKind = kind; isShowingLibrary = true }
     }
 
     private func add() {
@@ -189,13 +241,38 @@ struct PantryList: View {
                 scanMessage = "Couldn't read that photo."
                 return
             }
-            let found = try await ChefAI.foods(in: image)
-            let rows = ScanReview.candidates(from: found.map { ($0.name, $0.place) }, existing: items)
+            let found = try await ChefAI.foods(in: image, placeName: PantryLogic.displayName(for: scanKind))
+            let rows = ScanReview.candidates(from: found.map { ($0, scanKind) }, existing: items)
             if rows.isEmpty { scanMessage = "Chef didn't find any food in that photo." } else { review = rows }
         } catch {
             print("ChefAI.foods failed:", error)
             scanMessage = "Chef couldn't read that photo. Try another one, or add food by hand."
         }
+    }
+
+    /// Reads the receipt pages, then shows the food for checking. Nothing from the receipt is
+    /// saved or logged: only the food names you confirm end up in "At home".
+    private func readReceipt() async {
+        guard let pages = receiptPages, !pages.isEmpty else { return }
+        isScanning = true
+        scanMessage = nil
+        defer { isScanning = false; receiptPages = nil }
+        guard let (names, usedAI) = try? await ReceiptReader.foods(in: pages) else {
+            scanMessage = "Chef couldn't read that receipt. Try again in good light, flat on a table."
+            return
+        }
+        let rows = ScanReview.candidates(from: names.map { ($0, ReceiptReader.place(for: $0)) }, existing: items,
+                                         switchedOn: usedAI)
+        if rows.isEmpty {
+            scanMessage = "Chef didn't find any food on that receipt."
+        } else {
+            if !usedAI { scanMessage = "Switch on the lines that are food, and give them a short name." }
+            review = rows
+        }
+    }
+
+    private var tickOffTitle: String {
+        "Tick off \(tickOff.count) item\(tickOff.count == 1 ? "" : "s") on your shopping list?"
     }
 }
 

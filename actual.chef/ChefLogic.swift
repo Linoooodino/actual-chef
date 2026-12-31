@@ -710,7 +710,7 @@ enum ScanReview {
     /// Turns what a scan found into review rows: cleaned names, one row per food,
     /// cautious estimated dates, and food you already have marked and switched off.
     static func candidates(from found: [(name: String, place: String)], existing: [PantryItem],
-                           now: Date = .now) -> [ScanCandidate] {
+                           now: Date = .now, switchedOn: Bool = true) -> [ScanCandidate] {
         var seen = Set<String>()
         return found.compactMap { food in
             let name = clean(food.name)
@@ -719,7 +719,7 @@ enum ScanReview {
             let have = PantryLogic.has(name, in: existing)
             let date = PantryLogic.estimatedUseBy(for: name, place: place, from: now)
             return ScanCandidate(name: name, place: place, bestBy: date, bestByIsGuess: date != nil,
-                                 include: !have, alreadyHave: have)
+                                 include: switchedOn && !have, alreadyHave: have)
         }
     }
 

@@ -678,3 +678,41 @@ struct LeafletReadingTests {
         #expect(TextReader.order(pieces, layout: .rows) == ["H-MILCH 3,5% 1,19 A", "PFAND 0,25"])
     }
 }
+
+@MainActor
+struct ReceiptTests {
+    @Test func skipsLinesThatAreNotFood() {
+        for line in ["PFAND 0,25", "Leergut -1,50", "Rabatt -0,50", "SUMME EUR 23,45", "Zwischensumme 12,00",
+                     "Kartenzahlung", "girocard", "MwSt 7% 1,23", "PAYBACK Punkte 12", "Rückgeld 0,00",
+                     "Vielen Dank für Ihren Einkauf", "1,19 A", "--------", "TSE-Signatur 8f3a"] {
+            #expect(ReceiptLines.isSkipped(line), "\(line) should be skipped")
+        }
+    }
+
+    @Test func keepsFoodLines() {
+        for line in ["H-MILCH 3,5% 1,19 A", "BIO BANANE 1,49 A", "BARILLA SPAGHETTI 1,99 A", "KAROTTEN 0,99 A"] {
+            #expect(!ReceiptLines.isSkipped(line), "\(line) should be kept")
+        }
+    }
+
+    @Test func removesPriceAndCount() {
+        #expect(ReceiptLines.withoutPrice("H-MILCH 3,5% 1,19 A") == "H-MILCH 3,5%")
+        #expect(ReceiptLines.withoutPrice("2 x BIO BANANE 2,98 A") == "BIO BANANE")
+        #expect(ReceiptLines.productLines(["REWE Markt GmbH", "H-MILCH 3,5% 1,19 A", "PFAND 0,25", "SUMME 1,44"])
+                == ["H-MILCH 3,5%"])
+    }
+
+    @Test func receiptRowsStartSwitchedOffWithoutAI() {
+        let rows = ScanReview.candidates(from: [("H-MILCH 3,5%", "Fridge")], existing: [], switchedOn: false)
+        #expect(rows.count == 1)
+        #expect(rows.first?.include == false)
+    }
+
+    @Test func ticksOffWholeNamesOnly() {
+        let milk = ShoppingItem(name: "Milk")
+        let bread = ShoppingItem(name: "Bread")
+        let bought = ShoppingItem(name: "Eggs", done: true)
+        let matched = ReceiptReader.listItems(matching: ["Oat milk", "Bread", "Eggs"], in: [milk, bread, bought])
+        #expect(matched.map(\.name) == ["Bread"])
+    }
+}

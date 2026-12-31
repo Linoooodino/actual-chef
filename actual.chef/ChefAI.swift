@@ -71,13 +71,19 @@ enum ChefAI {
         return try await session.respond(to: notes, generating: PlanDraft.self).content
     }
 
-    static func foods(in image: CGImage) async throws -> [FoundFood] {
-        let session = LanguageModelSession()
+    /// Food in a photo of the user's fridge, pantry or freezer. The user's choice sets the place,
+    /// so the model only has to name what it clearly sees.
+    static func foods(in image: CGImage, placeName: String) async throws -> [String] {
+        let session = LanguageModelSession(instructions: """
+            You look at a photo of someone's \(placeName.lowercased()). List only food and drink you can clearly see \
+            and recognise. Never guess what might be hidden behind or inside something. \
+            Use short English names like "Milk", "Eggs", "Carrots". Each food once.
+            """)
         let response = try await session.respond(generating: FoodList.self) {
-            "List only the food you can clearly see in this photo."
+            "List the food you can clearly see in this photo."
             Attachment(image)
         }
-        return response.content.items
+        return response.content.items.map(\.name)
     }
 
     static func playlist(for dish: String, genres: String) async throws -> PlaylistIdea {
