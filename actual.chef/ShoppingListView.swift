@@ -35,6 +35,8 @@ struct ShoppingList: View {
     @State private var storeRefresh = 0
     @State private var pasteMessage: String?
     @FocusState private var searchFocused: Bool
+    /// Saved offers; reading them through AppStorage redraws the list when they change.
+    @AppStorage(SavedOffers.key) private var offersData = Data()
 
     private let columns = [GridItem(.adaptive(minimum: 100), spacing: 10)]
 
@@ -157,8 +159,10 @@ struct ShoppingList: View {
             VStack(alignment: .leading, spacing: 10) {
                 sectionHeader(section.name)
                 LazyVGrid(columns: columns, spacing: 10) {
+                    let offers = OfferMatching.current(offersData: offersData)
                     ForEach(section.items) { item in
-                        ShopTile(name: item.name, amount: item.amount, style: .toBuy) { buy(item) }
+                        let offer = OfferMatching.offer(for: item.name, chain: offers.chain, in: offers.offers)
+                        ShopTile(name: item.name, amount: item.amount, style: .toBuy, offerChain: offer?.chain) { buy(item) }
                             .contextMenu {
                                 Button("Change amount", systemImage: "number") {
                                     amountText = item.amount
@@ -454,6 +458,7 @@ struct ShoppingModeView: View {
     @State private var tripIDs: Set<PersistentIdentifier> = []
     @State private var undos: [PersistentIdentifier: ShoppingActions.Undo] = [:]
     @State private var boughtCount = 0
+    @AppStorage(SavedOffers.key) private var offersData = Data()
 
     private var tripItems: [ShoppingItem] { allItems.filter { tripIDs.contains($0.persistentModelID) } }
     private var doneCount: Int { tripItems.filter(\.done).count }
@@ -470,9 +475,13 @@ struct ShoppingModeView: View {
                             Text(section.name).font(.title3.bold()).accessibilityAddTraits(.isHeader)
                             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
                                       spacing: 12) {
+                                let offers = OfferMatching.current(offersData: offersData)
                                 ForEach(section.items) { item in
+                                    let offer = item.done ? nil
+                                        : OfferMatching.offer(for: item.name, chain: offers.chain, in: offers.offers)
                                     ShopTile(name: item.name, amount: item.amount,
-                                             style: item.done ? .recent : .toBuy, large: true) { toggle(item) }
+                                             style: item.done ? .recent : .toBuy, large: true,
+                                             offerChain: offer?.chain) { toggle(item) }
                                         .opacity(item.done ? 0.5 : 1)
                                         .overlay(alignment: .topTrailing) {
                                             if item.done {
@@ -530,6 +539,8 @@ struct ShopTile: View {
     let style: Style
     /// Bigger version for shopping mode.
     var large = false
+    /// Your chain, when this item is on offer there this week.
+    var offerChain: String? = nil
     let action: () -> Void
 
     var body: some View {
@@ -552,6 +563,7 @@ struct ShopTile: View {
                         .background(style == .toBuy ? AnyShapeStyle(.white.opacity(0.25)) : AnyShapeStyle(.fill.secondary),
                                     in: .capsule)
                 }
+                if let offerChain { OfferTag(chain: offerChain, large: large) }
             }
             .foregroundStyle(style == .toBuy ? Color.white : Color.primary)
             .frame(maxWidth: .infinity, minHeight: large ? 140 : 96)
@@ -560,8 +572,14 @@ struct ShopTile: View {
             .contentShape(.rect(cornerRadius: 18))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(style == .add ? "Add \(name)" : (amount.isEmpty ? name : "\(amount) \(name)"))
+        .accessibilityLabel(accessibilityText)
         .accessibilityAddTraits(style == .toBuy ? .isSelected : [])
+    }
+
+    private var accessibilityText: String {
+        if style == .add { return "Add \(name)" }
+        let text = amount.isEmpty ? name : "\(amount) \(name)"
+        return offerChain.map { "\(text), on offer at \($0)" } ?? text
     }
 
     private var background: AnyShapeStyle {
@@ -660,6 +678,24 @@ extension View {
     let container = try! ModelContainer(for: Meal.self, PantryItem.self, ShoppingItem.self, ProjectPlan.self,
                                         configurations: ModelConfiguration(isStoredInMemoryOnly: true))
     SampleData.insert(into: container.mainContext)
+    return NavigationStack {
+        ShoppingList()
+            .background { LiquidBackground(color: Mode.shop.color) }
+    }
+    .tint(Mode.shop.color)
+    .modelContainer(container)
+}
+
+#Preview("With offers") {
+    let container = try! ModelContainer(for: Meal.self, PantryItem.self, ShoppingItem.self, ProjectPlan.self,
+                                        configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+    SampleData.insert(into: container.mainContext)
+    container.mainContext.insert(ShoppingItem(name: "Milk", aisle: "Dairy & Eggs"))
+    MyStore.saved = MyStore(name: "REWE City", latitude: 52.52, longitude: 13.40)
+    SavedOffers().save([StoreOffer(chain: "REWE", product: "Weihenstephan H-Milch", item: "Milk", validFrom: .now,
+                                   validUntil: OfferDates.comingSaturday(), source: .demo),
+                        StoreOffer(chain: "REWE", product: "Rispentomaten", item: "Tomatoes", validFrom: .now,
+                                   validUntil: OfferDates.comingSaturday(), source: .demo)])
     return NavigationStack {
         ShoppingList()
             .background { LiquidBackground(color: Mode.shop.color) }

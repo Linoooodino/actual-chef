@@ -162,3 +162,43 @@ enum OfferMatching {
         }
     }
 }
+
+import SwiftUI
+import UIKit
+
+/// Small "REWE · on offer" capsule. Shows the image asset "StoreLogo-<chain>" instead of the name if one exists.
+struct OfferTag: View {
+    let chain: String
+    var large = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if UIImage(named: "StoreLogo-\(chain)") != nil {
+                Image("StoreLogo-\(chain)")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(height: large ? 16 : 12)
+            } else {
+                Text(chain).fontWeight(.heavy)
+            }
+            Text("· on offer")
+        }
+        .font(large ? .caption : .caption2)
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 2)
+        .foregroundStyle(Color.black)
+        .background(Color.yellow, in: .capsule)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("On offer at \(chain)")
+    }
+}
+
+extension OfferMatching {
+    /// Your chain and its saved offers, as the shopping list needs them.
+    static func current(offersData: Data) -> (chain: String?, offers: [StoreOffer]) {
+        let chain = MyStore.saved.flatMap { StoreChain.chain(forStoreNamed: $0.name) }
+        return (chain, SavedOffers.decode(offersData))
+    }
+}
