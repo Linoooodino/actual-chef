@@ -15,7 +15,7 @@ struct SplashView: View {
     /// How long the quote takes to fade in.
     static let fadeIn: Double = 0.8
     /// The quote stays fully visible at least this long before the app continues.
-    static let minimumReadTime: Double = 2.5
+    static let minimumReadTime: Double = 3.0
 
     /// Picked once per launch.
     @State private var quote = ChefQuote.shown.randomElement() ?? chefQuotes[0]

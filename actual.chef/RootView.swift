@@ -35,8 +35,8 @@ struct RootView: View {
             // (e.g. with Xcode attached) can't use up the time behind iOS's launch screen.
             guard scenePhase == .active, showSplash, splashTimer == nil else { return }
             splashTimer = Task {
-                // 1 s hat only → quote fades in (0.8 s) → quote fully readable for at least 2 s.
-                // No tap-to-skip, so it always gets those 2 seconds.
+                // 1 s hat only → quote fades in (0.8 s) → quote fully readable for at least 3 s.
+                // No tap-to-skip, so it always gets those 3 seconds.
                 try? await Task.sleep(for: .seconds(SplashView.quoteDelay))
                 showQuote = true
                 try? await Task.sleep(for: .seconds(SplashView.fadeIn + SplashView.minimumReadTime))

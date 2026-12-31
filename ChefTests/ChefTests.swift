@@ -463,7 +463,7 @@ struct StartingScreenTests {
     }
 
     @Test func quoteStaysAtLeastTwoSeconds() {
-        #expect(SplashView.minimumReadTime >= 2.5)
+        #expect(SplashView.minimumReadTime >= 3.0)
         #expect(SplashView.quoteDelay == 1)
     }
 }
