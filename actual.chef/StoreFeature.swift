@@ -81,6 +81,11 @@ struct StoreCard: View {
     var refresh = 0
     let onPick: () -> Void
     @State private var store = MyStore.saved
+    @State private var isShowingOffers = false
+    @AppStorage(SavedOffers.key) private var offersData = Data()
+
+    private var chain: String? { store.flatMap { StoreChain.chain(forStoreNamed: $0.name) } }
+    private var offerCount: Int { SavedOffers.decode(offersData).filter { $0.chain == chain && $0.isValid() }.count }
 
     var body: some View {
         Group {
@@ -102,6 +107,20 @@ struct StoreCard: View {
                     }
                     .buttonStyle(.glass)
                     .font(.subheadline)
+                    if chain != nil {
+                        Button { isShowingOffers = true } label: {
+                            HStack {
+                                Label(offerCount == 0 ? "Add this week's offers" : "\(offerCount) offer\(offerCount == 1 ? "" : "s") this week",
+                                      systemImage: "tag.fill")
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
+                            }
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .font(.subheadline.weight(.semibold))
+                        .accessibilityHint("Scan a leaflet, add offers by hand or see this week's offers")
+                    }
                 }
             } else {
                 Button(action: onPick) {
@@ -125,6 +144,7 @@ struct StoreCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassEffect(in: .rect(cornerRadius: 20))
         .onChange(of: refresh) { store = MyStore.saved }
+        .sheet(isPresented: $isShowingOffers) { OffersView(chain: chain) }
     }
 }
 

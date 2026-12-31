@@ -646,3 +646,35 @@ struct StoreOfferTests {
         #expect(OfferDates.comingSaturday(from: saturday) == saturday)
     }
 }
+
+@Suite("Reading leaflets")
+@MainActor
+struct LeafletReadingTests {
+    @Test func pricesAndAmountsAreNotProducts() {
+        #expect(LeafletReader.looksLikeProduct("Barilla Spaghetti No. 5"))
+        #expect(LeafletReader.looksLikeProduct("Hähnchen-Brustfilet"))
+        #expect(!LeafletReader.looksLikeProduct("1,29 €"))
+        #expect(!LeafletReader.looksLikeProduct("500-g-Packung"))
+        #expect(!LeafletReader.looksLikeProduct("400 g"))
+        #expect(!LeafletReader.looksLikeProduct("1,25-l-Flasche"))
+    }
+
+    @Test func leafletsAreReadColumnByColumn() {
+        let pieces = [
+            TextReader.Piece(text: "Oatly", minX: 0.52, midY: 0.10, height: 0.02),
+            TextReader.Piece(text: "Milch", minX: 0.03, midY: 0.10, height: 0.02),
+            TextReader.Piece(text: "0,99 €", minX: 0.03, midY: 0.20, height: 0.04),
+            TextReader.Piece(text: "1,79 €", minX: 0.52, midY: 0.20, height: 0.04),
+        ]
+        #expect(TextReader.order(pieces, layout: .columns) == ["Milch", "0,99 €", "Oatly", "1,79 €"])
+    }
+
+    @Test func receiptsKeepProductAndPriceOnOneLine() {
+        let pieces = [
+            TextReader.Piece(text: "1,19 A", minX: 0.80, midY: 0.301, height: 0.02),
+            TextReader.Piece(text: "H-MILCH 3,5%", minX: 0.05, midY: 0.300, height: 0.02),
+            TextReader.Piece(text: "PFAND 0,25", minX: 0.05, midY: 0.330, height: 0.02),
+        ]
+        #expect(TextReader.order(pieces, layout: .rows) == ["H-MILCH 3,5% 1,19 A", "PFAND 0,25"])
+    }
+}

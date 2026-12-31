@@ -202,3 +202,43 @@ extension OfferMatching {
         return (chain, SavedOffers.decode(offersData))
     }
 }
+
+/// One product from a leaflet scan or typed by hand, waiting for you to check it.
+struct OfferCandidate: Identifiable, Equatable {
+    let id = UUID()
+    var product: String
+    var item: String?
+    var include: Bool
+}
+
+enum LeafletReader {
+    /// Lines that can't be a product name: prices ("1,29 €"), amounts ("500-g-Packung"), dates, tiny bits.
+    static func looksLikeProduct(_ line: String) -> Bool {
+        let letters = line.filter(\.isLetter).count
+        guard letters >= 3 else { return false }
+        let lower = line.lowercased()
+        let notProducts = ["€", "packung", "flasche", "stück", "gültig", "angebot", "kw ", "je kg", "1 kg =", "statt", "uvp"]
+        if notProducts.contains(where: lower.contains) && letters < 12 { return false }
+        let amount = #"^[\d.,\s]+(-)?\s?(g|kg|l|ml|cl|wl)\b"#
+        return lower.range(of: amount, options: .regularExpression) == nil
+    }
+
+    /// Reads a leaflet screenshot on the phone. With Apple Intelligence the products are matched to
+    /// your list; without it you get the text lines to pick from. The image is never stored.
+    static func candidates(from image: CGImage) async throws -> (rows: [OfferCandidate], usedAI: Bool) {
+        let lines = try await TextReader.lines(in: image, layout: .columns)
+        if ChefAI.unavailableReason == nil, let products = try? await ChefAI.leafletProducts(fromLines: lines) {
+            var seen = Set<String>()
+            let rows = products.compactMap { product -> OfferCandidate? in
+                let printed = product.printed.trimmingCharacters(in: .whitespaces)
+                guard !printed.isEmpty, !product.english.isEmpty,
+                      seen.insert(OfferMatching.key(printed)).inserted else { return nil }
+                let item = OfferMatching.catalogName(for: product.english)
+                return OfferCandidate(product: printed, item: item, include: item != nil)
+            }
+            if !rows.isEmpty { return (rows, true) }
+        }
+        let rows = lines.filter(looksLikeProduct).map { OfferCandidate(product: $0, item: nil, include: false) }
+        return (rows, false)
+    }
+}
