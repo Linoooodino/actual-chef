@@ -499,3 +499,61 @@ struct CommonAmountsTests {
         #expect(GroceryInput.parse("750g Pasta").amount == "750 g")
     }
 }
+
+@Suite("At home")
+@MainActor
+struct AtHomeTests {
+    private let jan1 = Calendar.current.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 15))!
+
+    private func days(_ date: Date?) -> Int? {
+        date.flatMap { Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: jan1), to: $0).day }
+    }
+
+    @Test func estimatedDatesAreCautiousAndMarked() {
+        let milk = PantryLogic.makeItem(name: "Milk", place: "Fridge", now: jan1)
+        #expect(days(milk.bestBy) == 4)
+        #expect(milk.bestByIsGuess)
+        #expect(milk.icon == "🥛")
+        // Raw meat in the fridge only gets a day; frozen keeps much longer.
+        #expect(PantryLogic.estimatedDays(for: "Minced meat", place: "Fridge") == 1)
+        #expect((PantryLogic.estimatedDays(for: "Minced meat", place: "Freezer") ?? 0) > 30)
+    }
+
+    @Test func unknownFoodGetsNoGuess() {
+        let item = PantryLogic.makeItem(name: "Grandma's jam", place: "Shelf", now: jan1)
+        #expect(item.bestBy == nil)
+        #expect(!item.bestByIsGuess)
+        #expect(PantryLogic.estimatedDays(for: "Toilet paper", place: "Shelf") == nil)
+    }
+
+    @Test func shelfIsShownAsPantry() {
+        #expect(PantryLogic.displayName(for: "Shelf") == "Pantry")
+        #expect(PantryLogic.displayName(for: "Fridge") == "Fridge")
+        #expect(PantryLogic.places.contains("Shelf"))          // stored value unchanged
+    }
+
+    @Test func useFirstPutsSoonestOnTopAndUndatedLast() {
+        let a = PantryItem(name: "Butter")
+        let b = PantryItem(name: "Milk", bestBy: jan1.addingTimeInterval(86_400))
+        let c = PantryItem(name: "Eggs", bestBy: jan1.addingTimeInterval(5 * 86_400))
+        #expect(PantryLogic.sorted([a, c, b], by: .useFirst).map(\.name) == ["Milk", "Eggs", "Butter"])
+        #expect(PantryLogic.sorted([a, c, b], by: .name).map(\.name) == ["Butter", "Eggs", "Milk"])
+    }
+
+    @Test func runningLowMakesNoDuplicates() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let bought = ShoppingItem(name: "Milk", done: true)
+        context.insert(bought)
+        try context.save()
+
+        for _ in 0..<2 {
+            let existing = try context.fetch(FetchDescriptor<ShoppingItem>())
+            ShoppingActions.add("milk", amount: "", existing: existing, in: context)
+        }
+        try context.save()
+        let list = try context.fetch(FetchDescriptor<ShoppingItem>())
+        #expect(list.count == 1)
+        #expect(list.first?.done == false)       // the bought one is back on the list
+    }
+}

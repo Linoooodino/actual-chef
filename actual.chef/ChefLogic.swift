@@ -66,7 +66,7 @@ enum PantryLogic {
     static func moveBought(_ items: [ShoppingItem], in context: ModelContext) -> Int {
         let bought = items.filter(\.done)
         for item in bought {
-            context.insert(PantryItem(name: item.name))
+            context.insert(makeItem(name: item.name, place: GroceryCatalog.pantryPlace(for: GroceryCatalog.section(name: item.name, aisle: item.aisle))))
             context.delete(item)
         }
         return bought.count
@@ -586,5 +586,107 @@ enum CommonAmounts {
         case "Drinks": return ["1 l", "2 l", "6×"]
         default: return ["1×", "2×", "3×"]
         }
+    }
+}
+
+// MARK: - At home (pantry) extras
+
+extension PantryLogic {
+    /// "Shelf" is stored (so old data keeps working) but shown as "Pantry".
+    static func displayName(for place: String) -> String { place == "Shelf" ? "Pantry" : place }
+
+    /// A cautious guess for how long food usually keeps, by food type and place.
+    /// Deliberately on the short side, and `nil` when we don't know: it's a reminder, never a safety promise.
+    static func estimatedDays(for name: String, place: String) -> Int? {
+        let key = name.lowercased()
+        let category = GroceryCatalog.category(for: name)
+        if category == "Household" { return nil }
+
+        if place == "Freezer" {
+            return ["Meat & Fish"].contains(category) ? 60 : 90
+        }
+
+        // Specific foods first, where the general rule would be too long or too short.
+        let fridge: [String: Int] = [
+            "milk": 4, "oat milk": 5, "cream": 4, "yogurt": 7, "eggs": 14, "butter": 21,
+            "cheese": 10, "parmesan": 21, "mozzarella": 3, "fresh basil": 3, "salad": 3, "berries": 3,
+            "mushrooms": 3, "avocado": 3, "chicken": 1, "minced meat": 1, "steak": 2, "salmon": 1,
+            "shrimp": 1, "bacon": 5, "tofu": 4, "tomatoes": 5, "peppers": 7, "carrots": 14, "lemons": 14,
+            "apples": 14, "orange juice": 5, "bread": 3, "rolls": 2, "croissants": 2, "wraps": 7,
+        ]
+        let shelf: [String: Int] = [
+            "bread": 3, "baguette": 1, "rolls": 1, "croissants": 1, "toast": 5, "bananas": 4,
+            "potatoes": 14, "onions": 21, "garlic": 21, "tomatoes": 4, "avocado": 3, "apples": 7,
+            "milk": 1, "oat milk": 1, "eggs": 7,
+        ]
+        if place == "Fridge", let days = fridge[key] { return days }
+        if place == "Shelf", let days = shelf[key] { return days }
+
+        switch (category, place) {
+        case ("Meat & Fish", _): return 1
+        case ("Dairy & Eggs", _): return 4
+        case ("Fruit & Veg", _): return 4
+        case ("Bread & Bakery", _): return 2
+        case ("Pantry & Spices", "Shelf"), ("Snacks & Sweets", "Shelf"), ("Drinks", "Shelf"): return 90
+        case ("Pantry & Spices", "Fridge"), ("Drinks", "Fridge"): return 5       // opened jars, juice
+        default: return nil                                                     // unknown food: no guess
+        }
+    }
+
+    /// The guessed use-by date, counted from `start` (e.g. the day you bought it).
+    static func estimatedUseBy(for name: String, place: String, from start: Date = .now) -> Date? {
+        estimatedDays(for: name, place: place).flatMap {
+            Calendar.current.date(byAdding: .day, value: $0, to: Calendar.current.startOfDay(for: start))
+        }
+    }
+
+    /// A new pantry item with a matching emoji and, if we can, a cautious estimated date.
+    static func makeItem(name: String, place: String, now: Date = .now) -> PantryItem {
+        let emoji = GroceryCatalog.emoji(for: name)
+        let item = PantryItem(name: name, icon: emoji == "🛒" ? icon(for: place) : emoji, place: place)
+        if let date = estimatedUseBy(for: name, place: place, from: now) {
+            item.bestBy = date
+            item.bestByIsGuess = true
+        }
+        return item
+    }
+
+    enum Sort: String, CaseIterable { case useFirst = "Use first", name = "A to Z" }
+
+    /// "Use first": soonest date on top, items without a date last; ties and "A to Z" by name.
+    static func sorted(_ items: [PantryItem], by sort: Sort) -> [PantryItem] {
+        items.sorted { a, b in
+            if sort == .useFirst, a.bestBy != b.bestBy {
+                switch (a.bestBy, b.bestBy) {
+                case let (x?, y?): return x < y
+                case (_?, nil): return true
+                default: return false
+                }
+            }
+            return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
+        }
+    }
+
+    /// Whether you already have this food at home (same name, ignoring case and spaces).
+    static func has(_ name: String, in items: [PantryItem]) -> Bool {
+        let key = name.trimmingCharacters(in: .whitespaces).lowercased()
+        return items.contains { $0.name.trimmingCharacters(in: .whitespaces).lowercased() == key }
+    }
+}
+
+extension PantryLogic {
+    /// Within two days.
+    static func isSoon(_ date: Date, now: Date = .now) -> Bool { date < now.addingTimeInterval(2 * 24 * 60 * 60) }
+
+    /// "4 Jan", or "~ 4 Jan" when it's Chef's guess.
+    static func dateText(_ date: Date, guess: Bool) -> String {
+        (guess ? "~ " : "") + date.formatted(.dateTime.day().month())
+    }
+
+    static func accessibilityText(_ item: PantryItem) -> String {
+        guard let date = item.bestBy else { return item.name }
+        let day = date.formatted(.dateTime.day().month(.wide))
+        let when = item.bestByIsGuess ? "estimated use by \(day)" : "use by \(day)"
+        return "\(item.name), \(when)" + (isSoon(date) ? ", use soon" : "")
     }
 }

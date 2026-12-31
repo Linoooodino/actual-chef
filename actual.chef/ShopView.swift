@@ -11,7 +11,7 @@ let pantryPlaces = PantryLogic.places
 
 /// Shop tab: what you have (pantry) and what you need (shopping list).
 struct ShopView: View {
-    enum Page: String, CaseIterable { case pantry = "Pantry", list = "Shopping list" }
+    enum Page: String, CaseIterable { case pantry = "At home", list = "Shopping list" }
     @State private var page = Page.list
 
     var body: some View {
@@ -32,12 +32,16 @@ struct ShopView: View {
         }
     }
 }
-
+/// What you have at home: Fridge, Pantry and Freezer as emoji tiles.
 struct PantryList: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \PantryItem.name) private var items: [PantryItem]
+    @Query private var shoppingItems: [ShoppingItem]
+    @AppStorage("pantryPlace") private var place = "Fridge"
+    @AppStorage("pantrySort") private var sort = PantryLogic.Sort.useFirst
     @State private var newName = ""
-    @State private var newPlace = "Fridge"
+    @State private var editing: PantryItem?
+    @State private var addedToList = 0
     @State private var scanItem: PhotosPickerItem?
     @State private var isShowingCamera = false
     /// The photo to scan, from the camera or the library. Setting it starts a scan.
@@ -45,47 +49,56 @@ struct PantryList: View {
     @State private var isScanning = false
     @State private var scanMessage: String?
 
-    var body: some View {
-        List {
-            Section {
-                HStack {
-                    TextField("Add food", text: $newName)
-                        .onSubmit(add)
-                    Picker("Place", selection: $newPlace) {
-                        ForEach(pantryPlaces, id: \.self) { Text($0) }
-                    }
-                    .labelsHidden()
-                    .fixedSize()
-                    Button("Add", systemImage: "plus.circle.fill", action: add)
-                        .labelStyle(.iconOnly)
-                        .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-                scanRow
-            } footer: {
-                if let scanMessage { Text(scanMessage) }
-            }
+    private let columns = [GridItem(.adaptive(minimum: 100), spacing: 10)]
+    private var inPlace: [PantryItem] { PantryLogic.sorted(items.filter { $0.place == place }, by: sort) }
 
-            ForEach(pantryPlaces, id: \.self) { place in
-                let inPlace = items.filter { $0.place == place }
-                if !inPlace.isEmpty {
-                    Section(place) {
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                Picker("Place", selection: $place) {
+                    ForEach(pantryPlaces, id: \.self) { Text(PantryLogic.displayName(for: $0)) }
+                }
+                .pickerStyle(.segmented)
+
+                addCard
+
+                HStack {
+                    Text("\(inPlace.count) in the \(PantryLogic.displayName(for: place).lowercased())")
+                        .font(.headline)
+                    Spacer()
+                    Picker("Sort", selection: $sort) {
+                        ForEach(PantryLogic.Sort.allCases, id: \.self) { Text($0.rawValue) }
+                    }
+                    .pickerStyle(.menu)
+                }
+
+                if inPlace.isEmpty {
+                    Text("Nothing here yet. Add food above, or tick things off your shopping list.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 24)
+                } else {
+                    LazyVGrid(columns: columns, spacing: 10) {
                         ForEach(inPlace) { item in
-                            PantryRow(item: item)
-                                .swipeActions(edge: .leading) {
-                                    Button("Running low", systemImage: "cart.badge.plus") {
-                                        context.insert(ShoppingItem(name: item.name))
-                                    }
-                                    .tint(.green)
-                                }
-                                .swipeActions(edge: .trailing) {
-                                    Button("Delete", systemImage: "trash", role: .destructive) {
-                                        context.delete(item)
-                                    }
+                            PantryTile(item: item) { editing = item }
+                                .contextMenu {
+                                    Button("Running low", systemImage: "cart.badge.plus") { runningLow(item) }
+                                    Button("Delete", systemImage: "trash", role: .destructive) { context.delete(item) }
                                 }
                         }
                     }
                 }
+
+                Text("~ dates are Chef's cautious guess. Always check the pack, and look and smell before eating.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
+            .padding()
+        }
+        .sensoryFeedback(.impact(weight: .light), trigger: addedToList)
+        .sheet(item: $editing) { item in
+            PantryEditView(item: item, onRunningLow: { runningLow(item) })
         }
         .task(id: scanItem) {
             // Library photo picked: load it, then hand it to the scan.
@@ -104,27 +117,41 @@ struct PantryList: View {
         }
     }
 
+    private var addCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                TextField("Add to \(PantryLogic.displayName(for: place).lowercased())", text: $newName)
+                    .onSubmit(add)
+                    .submitLabel(.done)
+                Button("Add", systemImage: "plus.circle.fill", action: add)
+                    .labelStyle(.iconOnly)
+                    .font(.title2)
+                    .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            scanRow
+            if let scanMessage {
+                Text(scanMessage).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding()
+        .glassEffect(in: .rect(cornerRadius: 20))
+    }
+
     @ViewBuilder private var scanRow: some View {
         if let reason = ChefAI.unavailableReason {
             AIUnavailableBanner(reason: reason)
         } else {
-            if CameraPicker.isAvailable {
-                Button {
-                    isShowingCamera = true
-                } label: {
-                    HStack {
-                        Label("Take a photo of your fridge", systemImage: "camera")
-                        if isScanning { Spacer(); ProgressView() }
-                    }
+            HStack {
+                if CameraPicker.isAvailable {
+                    Button("Photo", systemImage: "camera") { isShowingCamera = true }
                 }
-                .disabled(isScanning)
-            }
-            PhotosPicker(selection: $scanItem, matching: .images) {
-                HStack {
-                    Label("Scan a photo from your library", systemImage: "photo.on.rectangle")
-                    if isScanning && !CameraPicker.isAvailable { Spacer(); ProgressView() }
+                PhotosPicker(selection: $scanItem, matching: .images) {
+                    Label("From library", systemImage: "photo.on.rectangle")
                 }
+                if isScanning { Spacer(); ProgressView() }
             }
+            .buttonStyle(.glass)
+            .font(.subheadline)
             .disabled(isScanning)
         }
     }
@@ -132,8 +159,15 @@ struct PantryList: View {
     private func add() {
         let name = newName.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { return }
-        context.insert(PantryItem(name: name, icon: PantryLogic.icon(for: newPlace), place: newPlace))
+        context.insert(PantryLogic.makeItem(name: name, place: place))
         newName = ""
+    }
+
+    /// Puts it on the shopping list, or brings back the bought one, never twice.
+    private func runningLow(_ item: PantryItem) {
+        ShoppingActions.add(item.name, amount: "", existing: shoppingItems, in: context)
+        addedToList += 1
+        scanMessage = "\(item.name) is on your shopping list."
     }
 
     /// Ask the on-device model what food is in the photo and add anything new.
@@ -150,8 +184,7 @@ struct PantryList: View {
             let found = try await ChefAI.foods(in: image)
             let new = PantryLogic.newFoods(found, existing: items.map(\.name))
             for food in new {
-                let place = PantryLogic.place(matching: food.place)
-                context.insert(PantryItem(name: food.name.capitalized, icon: PantryLogic.icon(for: place), place: place))
+                context.insert(PantryLogic.makeItem(name: food.name.capitalized, place: PantryLogic.place(matching: food.place)))
             }
             scanMessage = new.isEmpty ? "No new food found." : "Added \(new.count) item\(new.count == 1 ? "" : "s")."
         } catch {
@@ -161,38 +194,122 @@ struct PantryList: View {
     }
 }
 
-struct PantryRow: View {
+/// One food you have: emoji, name and use-by date ("~" when it's Chef's guess).
+struct PantryTile: View {
     let item: PantryItem
-
-    private func isSoon(_ date: Date) -> Bool { date < .now.addingTimeInterval(2 * 24 * 60 * 60) }
+    let action: () -> Void
 
     var body: some View {
-        HStack {
-            Text(item.icon).accessibilityHidden(true)
-            Text(item.name)
-            Spacer()
-            if let bestBy = item.bestBy {
-                Text(bestBy, format: .dateTime.day().month())
-                    .font(.caption)
-                    .foregroundStyle(isSoon(bestBy) ? Color.red : Color.secondary)
-                    .accessibilityLabel(Text("best by \(bestBy.formatted(.dateTime.day().month()))"))
-                if isSoon(bestBy) {
-                    // Not only colour: an icon also marks food that needs eating soon.
-                    Image(systemName: "exclamationmark.circle.fill")
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                        .accessibilityLabel("Use soon")
+        Button(action: action) {
+            VStack(spacing: 6) {
+                Text(item.icon).font(.system(size: 34)).accessibilityHidden(true)
+                Text(item.name)
+                    .font(.footnote.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                if let bestBy = item.bestBy {
+                    let soon = PantryLogic.isSoon(bestBy)
+                    Label(PantryLogic.dateText(bestBy, guess: item.bestByIsGuess),
+                          systemImage: soon ? "exclamationmark.circle.fill" : "calendar")
+                        .labelStyle(.titleAndIcon)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(soon ? Color.red : Color.secondary)
                 }
             }
+            .foregroundStyle(.primary)
+            .frame(maxWidth: .infinity, minHeight: 104)
+            .padding(6)
+            .background(.fill.tertiary, in: .rect(cornerRadius: 18))
+            .contentShape(.rect(cornerRadius: 18))
         }
-        .accessibilityElement(children: .combine)
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(PantryLogic.accessibilityText(item))
+        .accessibilityHint("Edit")
     }
 }
+
+/// Change name, place and use-by date, or delete.
+struct PantryEditView: View {
+    @Bindable var item: PantryItem
+    var onRunningLow: () -> Void = {}
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var context
+
+    private var hasDate: Binding<Bool> {
+        Binding(get: { item.bestBy != nil }, set: { on in
+            if on {
+                item.bestBy = PantryLogic.estimatedUseBy(for: item.name, place: item.place)
+                    ?? Calendar.current.date(byAdding: .day, value: 3, to: .now)
+                item.bestByIsGuess = PantryLogic.estimatedUseBy(for: item.name, place: item.place) != nil
+            } else {
+                item.bestBy = nil
+                item.bestByIsGuess = false
+            }
+        })
+    }
+
+    private var date: Binding<Date> {
+        Binding(get: { item.bestBy ?? .now }, set: {
+            item.bestBy = $0
+            item.bestByIsGuess = false          // you set it, so it's no longer a guess
+        })
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Name", text: $item.name)
+                    Picker("Place", selection: $item.place) {
+                        ForEach(pantryPlaces, id: \.self) { Text(PantryLogic.displayName(for: $0)) }
+                    }
+                }
+                Section {
+                    Toggle("Use-by date", isOn: hasDate)
+                    if item.bestBy != nil {
+                        DatePicker("Use by", selection: date, displayedComponents: .date)
+                    }
+                } footer: {
+                    if item.bestByIsGuess {
+                        Text("~ This date is Chef's cautious guess for this kind of food. It's not a safety check: use the date on the pack, and look and smell before eating.")
+                    }
+                }
+                Section {
+                    Button("Running low: add to shopping list", systemImage: "cart.badge.plus") {
+                        onRunningLow()
+                        dismiss()
+                    }
+                    Button("Delete", systemImage: "trash", role: .destructive) {
+                        context.delete(item)
+                        dismiss()
+                    }
+                }
+            }
+            .navigationTitle(item.name.isEmpty ? "Food" : item.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
 
 #Preview {
     let container = try! ModelContainer(for: Meal.self, PantryItem.self, ShoppingItem.self, ProjectPlan.self,
                                         configurations: ModelConfiguration(isStoredInMemoryOnly: true))
     SampleData.insert(into: container.mainContext)
     return NavigationStack { ShopView() }
+        .modelContainer(container)
+}
+
+#Preview("At home") {
+    let container = try! ModelContainer(for: Meal.self, PantryItem.self, ShoppingItem.self, ProjectPlan.self,
+                                        configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+    SampleData.insert(into: container.mainContext)
+    return NavigationStack { PantryList() }
         .modelContainer(container)
 }

@@ -29,6 +29,8 @@ nonisolated struct SenseNote: Codable, Hashable, Sendable {
     var icon: String
     var place: String   // Fridge, Shelf, Freezer
     var bestBy: Date?
+    /// True when Chef guessed the use-by date (shown with "~"); false when you typed it or it's printed.
+    var bestByIsGuess: Bool = false
     init(name: String, icon: String = "🥫", place: String = "Fridge", bestBy: Date? = nil) {
         self.name = name; self.icon = icon; self.place = place; self.bestBy = bestBy
     }

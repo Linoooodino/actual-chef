@@ -389,9 +389,8 @@ enum ShoppingActions {
             return Undo(item: item, pantryItem: nil)
         }
         let place = GroceryCatalog.pantryPlace(for: section)
-        let emoji = GroceryCatalog.emoji(for: item.name)
-        let pantryItem = PantryItem(name: item.name, icon: emoji == "🛒" ? PantryLogic.icon(for: place) : emoji,
-                                    place: place)
+        // Gets a cautious estimated use-by date (marked "~"), which you can change at home.
+        let pantryItem = PantryLogic.makeItem(name: item.name, place: place)
         context.insert(pantryItem)
         return Undo(item: item, pantryItem: pantryItem)
     }
