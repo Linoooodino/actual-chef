@@ -25,6 +25,8 @@ nonisolated struct PlanDraft {
     var title: String
     @Guide(description: "Steps in cooking order", .maximumCount(12))
     var steps: [StepDraft]
+    @Guide(description: "Groceries needed, short plural shopping names like 'Tomatoes' or 'Garlic', no amounts", .maximumCount(15))
+    var ingredients: [String]
 }
 
 @Generable

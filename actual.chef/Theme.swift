@@ -8,7 +8,7 @@ import SwiftUI
 import UIKit
 
 enum Mode: String, CaseIterable, Identifiable {
-    case cook, shop, journal, messages
+    case cook, shop, journal, friends
     var id: String { rawValue }
 
     var title: String { rawValue.capitalized }
@@ -18,28 +18,22 @@ enum Mode: String, CaseIterable, Identifiable {
         case .cook: "frying.pan"
         case .shop: "cart"
         case .journal: "book"
-        case .messages: "message"
+        case .friends: "person.2"
         }
     }
 
-    // System colours adapt to dark mode. Exact prototype colours can come later.
+    // System colours adapt to dark mode.
     var color: Color {
         switch self {
-        case .cook: .red
+        case .cook: .purple
         case .shop: .green
         case .journal: .blue
-        case .messages: .purple
+        case .friends: .red
         }
     }
 
-    var note: String {
-        switch self {
-        case .cook: "Talk to Chef comes in sessions 5 to 8."
-        case .shop: "Pantry, scan and list come in sessions 9 to 11."
-        case .journal: "Project plans and photos come in session 4."
-        case .messages: "Friend ratings come in session 13."
-        }
-    }
+    /// Tabs shown in the app, in order.
+    static let tabs: [Mode] = Mode.allCases
 }
 
 /// Soft moving blobs behind each screen.

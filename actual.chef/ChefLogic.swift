@@ -1,0 +1,556 @@
+//
+//  ChefLogic.swift
+//  MyApp
+//
+//  Plain logic used by the views, kept here so it can be unit tested.
+//
+
+import Foundation
+import SwiftData
+
+// MARK: - Cooking
+
+enum CookPlan {
+    /// Fallback without AI: every non-empty line becomes one step.
+    static func fromLines(_ notes: String) -> (title: String, steps: [PlanStep]) {
+        let lines = notes.split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        let title = lines.count == 1 ? lines[0] : "My recipe"
+        return (title, lines.map { PlanStep(text: $0) })
+    }
+
+    /// Converts the AI draft into stored steps, ignoring negative timer values.
+    static func steps(from draft: [StepDraft]) -> [PlanStep] {
+        draft.map { PlanStep(text: $0.text, minutes: max(0, $0.minutes), senseQuestion: $0.senseQuestion) }
+    }
+}
+
+extension Meal {
+    /// Builds the journal entry at the end of a cooking session.
+    /// `answers` maps a step index to what the cook noticed; empty answers are dropped.
+    static func finished(title: String, steps: [PlanStep], stars: Int, feedback: String,
+                         answers: [Int: String], date: Date = .now) -> Meal {
+        let meal = Meal(title: title, date: date, steps: steps)
+        meal.stars = min(max(stars, 0), 5)
+        meal.feedback = feedback.trimmingCharacters(in: .whitespacesAndNewlines)
+        meal.senseNotes = answers.sorted { $0.key < $1.key }.compactMap { index, answer in
+            let text = answer.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty, steps.indices.contains(index) else { return nil }
+            return SenseNote(question: steps[index].senseQuestion, answer: text)
+        }
+        return meal
+    }
+}
+
+// MARK: - Pantry and shopping
+
+enum PantryLogic {
+    static let places = ["Fridge", "Shelf", "Freezer"]
+
+    /// Matches what the AI said ("fridge", "FREEZER", "cupboard") to one of our places.
+    static func place(matching text: String) -> String {
+        places.first { $0.caseInsensitiveCompare(text.trimmingCharacters(in: .whitespaces)) == .orderedSame } ?? "Shelf"
+    }
+
+    static func icon(for place: String) -> String {
+        switch place {
+        case "Fridge": "🥛"
+        case "Freezer": "🧊"
+        default: "🥫"
+        }
+    }
+
+    /// Moves every ticked-off shopping item into the pantry. Returns how many moved.
+    @discardableResult
+    static func moveBought(_ items: [ShoppingItem], in context: ModelContext) -> Int {
+        let bought = items.filter(\.done)
+        for item in bought {
+            context.insert(PantryItem(name: item.name))
+            context.delete(item)
+        }
+        return bought.count
+    }
+
+    /// Scanned foods that aren't in the pantry yet (case-insensitive, no duplicates).
+    static func newFoods(_ found: [FoundFood], existing: [String]) -> [FoundFood] {
+        var known = Set(existing.map { $0.lowercased() })
+        return found.filter { known.insert($0.name.lowercased()).inserted }
+    }
+}
+
+// MARK: - Music
+
+enum MusicPlatform: String, CaseIterable, Identifiable {
+    case spotify = "Spotify"
+    case appleMusic = "Apple Music"
+    var id: String { rawValue }
+
+    /// Search link that opens the platform's app (or website) on that phrase.
+    func searchURL(for query: String) -> URL? {
+        let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? query
+        switch self {
+        case .spotify:
+            return URL(string: "https://open.spotify.com/search/\(encoded)")
+        case .appleMusic:
+            var parts = URLComponents(string: "https://music.apple.com/search")
+            parts?.queryItems = [URLQueryItem(name: "term", value: query)]
+            return parts?.url
+        }
+    }
+}
+
+struct PlaylistPhase: Identifiable, Hashable {
+    let name: String      // Prep, Cook, Eat
+    let symbol: String
+    let query: String
+    var id: String { name }
+
+    static func phases(from idea: PlaylistIdea) -> [PlaylistPhase] {
+        [PlaylistPhase(name: "Prep", symbol: "carrot", query: idea.prep),
+         PlaylistPhase(name: "Cook", symbol: "flame", query: idea.cook),
+         PlaylistPhase(name: "Eat", symbol: "fork.knife", query: idea.eat)]
+    }
+
+    /// Fallback without AI, built from the genres picked in onboarding (comma separated).
+    static func fallback(genres: String) -> [PlaylistPhase] {
+        let first = genres.split(separator: ",").first.map(String.init) ?? "Feel good"
+        return phases(from: PlaylistIdea(prep: "\(first) chill", cook: "\(first) upbeat", eat: "\(first) dinner"))
+    }
+}
+
+// MARK: - Friends
+
+struct FriendSummary: Identifiable, Hashable {
+    let name: String
+    let count: Int
+    let averageStars: Double
+    var id: String { name }
+
+    /// One row per friend, best average first. Names match regardless of case and spaces.
+    static func make(from ratings: [FriendRating]) -> [FriendSummary] {
+        let groups = Dictionary(grouping: ratings) {
+            $0.friend.trimmingCharacters(in: .whitespaces).lowercased()
+        }
+        return groups.values.compactMap { group in
+            guard let first = group.first else { return nil }
+            let total = group.reduce(0) { $0 + $1.stars }
+            return FriendSummary(name: first.friend.trimmingCharacters(in: .whitespaces),
+                                 count: group.count,
+                                 averageStars: Double(total) / Double(group.count))
+        }
+        .sorted { ($0.averageStars, $1.name) > ($1.averageStars, $0.name) }
+    }
+}
+
+// MARK: - Journal calendar
+
+enum JournalCalendar {
+    /// Cells for a month grid: `nil` for the blank cells before the 1st, then the start of every day.
+    /// Respects the user's first weekday (Monday in Germany, Sunday in the US).
+    static func monthGrid(for month: Date, calendar: Calendar = .current) -> [Date?] {
+        guard let interval = calendar.dateInterval(of: .month, for: month),
+              let days = calendar.range(of: .day, in: .month, for: month) else { return [] }
+        let first = interval.start
+        let leading = (calendar.component(.weekday, from: first) - calendar.firstWeekday + 7) % 7
+        let dates: [Date?] = days.compactMap { calendar.date(byAdding: .day, value: $0 - 1, to: first) }
+        return Array(repeating: nil, count: leading) + dates
+    }
+
+    /// Very short weekday names ("M", "T", …) starting with the user's first weekday.
+    static func weekdaySymbols(calendar: Calendar = .current) -> [String] {
+        let symbols = calendar.veryShortStandaloneWeekdaySymbols
+        let start = calendar.firstWeekday - 1
+        return Array(symbols[start...] + symbols[..<start])
+    }
+
+    /// Groups items by the day they happen on.
+    static func byDay<Item>(_ items: [Item], calendar: Calendar = .current,
+                            date: (Item) -> Date) -> [Date: [Item]] {
+        Dictionary(grouping: items) { calendar.startOfDay(for: date($0)) }
+    }
+
+    /// Default time for a planned meal: 18:00 on that day.
+    static func dinnerTime(on day: Date, calendar: Calendar = .current) -> Date {
+        calendar.date(bySettingHour: 18, minute: 0, second: 0, of: day) ?? day
+    }
+}
+
+// MARK: - Splash quotes
+
+/// Lines for the starting screen. Use: chefQuotes.randomElement()
+/// Checked against web sources on 31 December 2026; books and episodes were not opened.
+struct ChefQuote {
+    let text: String
+    let chef: String
+    var verifyFirst = false   // weak or no original source, check before release
+}
+
+let chefQuotes: [ChefQuote] = [
+    // Checked out
+    .init(text: "Where's the lamb sauce?", chef: "Gordon Ramsay"),                        // Hell's Kitchen, 2006
+    .init(text: "You have to fall in love with your work.", chef: "Jiro Ono"),            // Jiro Dreams of Sushi
+    .init(text: "Schmeckt nicht, gibt's nicht.", chef: "Tim Mälzer"),                     // VOX show title
+    .init(text: "People who love to eat are always the best people.", chef: "Julia Child"), // Foundation-verified
+    .init(text: "No one is born a great cook, one learns by doing.", chef: "Julia Child"),  // My Life in France
+    .init(text: "Mother Nature is the true artist.", chef: "Marco Pierre White"),         // The Devil in the Kitchen
+    .init(text: "Simple doesn't mean easy.", chef: "Marcella Hazan"),
+    .init(text: "Question everything.", chef: "Heston Blumenthal"),                       // his motto
+    .init(text: "Time is an ingredient.", chef: "Dominique Ansel"),                       // his website
+    .init(text: "Food is our common ground, a universal experience.", chef: "James Beard"), // Beard on Food
+    .init(text: "Never trust a skinny Italian chef.", chef: "Massimo Bottura"),           // his book title, not searched
+
+    // Corrected wording or name
+    .init(text: "You don't have to cook fancy or complicated masterpieces.", chef: "Julia Child"),
+    .init(text: "Skills can be taught. Character you either have or you don't have.", chef: "Anthony Bourdain"),
+    .init(text: "Cooking is the art of recovery or adjustment or compensation.", chef: "Jacques Pépin"),
+    .init(text: "Perfection is lots of little things done well.", chef: "Fernand Point"),
+    .init(text: "Good cooking is when things taste of what they are.", chef: "Curnonsky"),
+
+    // Weaker sources
+    .init(text: "In cooking you've got to have a what-the-hell attitude.", chef: "Julia Child", verifyFirst: true),
+    .init(text: "Your body is not a temple, it's an amusement park.", chef: "Anthony Bourdain", verifyFirst: true),
+    .init(text: "Good food is very often, even most often, simple food.", chef: "Anthony Bourdain", verifyFirst: true),
+    .init(text: "You, as the cook, must bring soul to the recipe.", chef: "Thomas Keller", verifyFirst: true),
+    .init(text: "Good food is the foundation of genuine happiness.", chef: "Auguste Escoffier", verifyFirst: true),
+    .init(text: "Stock is everything in cooking, at least in French cooking.", chef: "Auguste Escoffier", verifyFirst: true),
+    .init(text: "Butter! Give me butter! Always butter!", chef: "Fernand Point", verifyFirst: true),
+    .init(text: "The simpler the food, the harder it is to prepare it well.", chef: "Joël Robuchon", verifyFirst: true)
+]
+
+extension ChefQuote {
+    /// The quotes the starting screen may show. While developing, all of them;
+    /// in a Release (App Store) build, only the checked ones, so an unverified line can't ship by accident.
+    static var shown: [ChefQuote] {
+        #if DEBUG
+        chefQuotes
+        #else
+        chefQuotes.filter { !$0.verifyFirst }
+        #endif
+    }
+}
+
+// MARK: - Voice
+
+extension CookPlan {
+    /// Spoken notes have no line breaks: split on sentences and "then"/"dann" instead.
+    static func fromSpeech(_ transcript: String) -> (title: String, steps: [PlanStep]) {
+        var text = " " + transcript + " "
+        for joiner in [" and then ", " then ", " und dann ", " dann ", " after that ", " danach "] {
+            text = text.replacingOccurrences(of: joiner, with: "\n", options: .caseInsensitive)
+        }
+        let parts = text.split(whereSeparator: { ".!?;\n".contains($0) })
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)) }
+            .filter { !$0.isEmpty }
+            .map { $0.prefix(1).uppercased() + $0.dropFirst() }
+        let plan = fromLines(parts.joined(separator: "\n"))
+        return (parts.count > 1 ? "My recipe" : plan.title, plan.steps)
+    }
+}
+
+/// Hands-free commands while cooking, in English and German.
+enum VoiceCommand: Equatable {
+    case next, back, repeatStep, startTimer
+
+    /// Looks only at the last few words, so the command must be the most recent thing said.
+    static func parse(_ text: String) -> VoiceCommand? {
+        let words = text.lowercased()
+            .components(separatedBy: CharacterSet.letters.inverted)
+            .filter { !$0.isEmpty }
+            .suffix(3)
+        guard let last = words.last else { return nil }
+        let tail = words.joined(separator: " ")
+        if ["next", "weiter", "nächster", "continue"].contains(last) { return .next }
+        if ["back", "previous", "zurück"].contains(last) { return .back }
+        if ["repeat", "again", "nochmal", "wiederholen"].contains(last) { return .repeatStep }
+        if tail.hasSuffix("start timer") || tail.hasSuffix("timer starten") || last == "timer" { return .startTimer }
+        return nil
+    }
+}
+
+// MARK: - Grocery catalog
+
+struct GroceryItem: Hashable, Identifiable {
+    let name: String
+    let emoji: String
+    var id: String { name }
+}
+
+struct GroceryCategory: Hashable, Identifiable {
+    let name: String
+    let emoji: String
+    let items: [GroceryItem]
+    var id: String { name }
+}
+
+enum GroceryCatalog {
+    static let other = "Other"
+
+    /// Categories in a typical supermarket walking order; the shopping list is sorted the same way.
+    static let categories: [GroceryCategory] = [
+        GroceryCategory(name: "Fruit & Veg", emoji: "🥦", items: [
+            .init(name: "Apples", emoji: "🍎"), .init(name: "Bananas", emoji: "🍌"), .init(name: "Lemons", emoji: "🍋"),
+            .init(name: "Tomatoes", emoji: "🍅"), .init(name: "Potatoes", emoji: "🥔"), .init(name: "Onions", emoji: "🧅"),
+            .init(name: "Garlic", emoji: "🧄"), .init(name: "Carrots", emoji: "🥕"), .init(name: "Avocado", emoji: "🥑"),
+            .init(name: "Salad", emoji: "🥬"), .init(name: "Peppers", emoji: "🫑"), .init(name: "Fresh basil", emoji: "🌿"),
+            .init(name: "Mushrooms", emoji: "🍄"), .init(name: "Berries", emoji: "🫐"),
+        ]),
+        GroceryCategory(name: "Bread & Bakery", emoji: "🥖", items: [
+            .init(name: "Bread", emoji: "🍞"), .init(name: "Baguette", emoji: "🥖"), .init(name: "Rolls", emoji: "🥯"),
+            .init(name: "Croissants", emoji: "🥐"), .init(name: "Toast", emoji: "🍞"), .init(name: "Wraps", emoji: "🫓"),
+        ]),
+        GroceryCategory(name: "Dairy & Eggs", emoji: "🧀", items: [
+            .init(name: "Milk", emoji: "🥛"), .init(name: "Eggs", emoji: "🥚"), .init(name: "Butter", emoji: "🧈"),
+            .init(name: "Cheese", emoji: "🧀"), .init(name: "Parmesan", emoji: "🧀"), .init(name: "Mozzarella", emoji: "🧀"),
+            .init(name: "Yogurt", emoji: "🥣"), .init(name: "Cream", emoji: "🥛"), .init(name: "Oat milk", emoji: "🥛"),
+        ]),
+        GroceryCategory(name: "Meat & Fish", emoji: "🥩", items: [
+            .init(name: "Chicken", emoji: "🍗"), .init(name: "Minced meat", emoji: "🥩"), .init(name: "Steak", emoji: "🥩"),
+            .init(name: "Bacon", emoji: "🥓"), .init(name: "Salmon", emoji: "🐟"), .init(name: "Shrimp", emoji: "🦐"),
+            .init(name: "Tofu", emoji: "🧊"),
+        ]),
+        GroceryCategory(name: "Pantry & Spices", emoji: "🧂", items: [
+            .init(name: "Pasta", emoji: "🍝"), .init(name: "Rice", emoji: "🍚"), .init(name: "Flour", emoji: "🌾"),
+            .init(name: "Sugar", emoji: "🍬"), .init(name: "Olive oil", emoji: "🫒"), .init(name: "Salt", emoji: "🧂"),
+            .init(name: "Chopped tomatoes", emoji: "🥫"), .init(name: "Chickpeas", emoji: "🥫"), .init(name: "Stock", emoji: "🍲"),
+            .init(name: "Honey", emoji: "🍯"), .init(name: "Peanut butter", emoji: "🥜"), .init(name: "Cereal", emoji: "🥣"),
+        ]),
+        GroceryCategory(name: "Frozen", emoji: "🧊", items: [
+            .init(name: "Frozen peas", emoji: "🫛"), .init(name: "Ice cream", emoji: "🍨"), .init(name: "Frozen pizza", emoji: "🍕"),
+            .init(name: "Frozen berries", emoji: "🫐"), .init(name: "Fries", emoji: "🍟"),
+        ]),
+        GroceryCategory(name: "Snacks & Sweets", emoji: "🍫", items: [
+            .init(name: "Chocolate", emoji: "🍫"), .init(name: "Crisps", emoji: "🥔"), .init(name: "Cookies", emoji: "🍪"),
+            .init(name: "Nuts", emoji: "🥜"), .init(name: "Popcorn", emoji: "🍿"),
+        ]),
+        GroceryCategory(name: "Drinks", emoji: "🧃", items: [
+            .init(name: "Water", emoji: "💧"), .init(name: "Orange juice", emoji: "🧃"), .init(name: "Coffee", emoji: "☕️"),
+            .init(name: "Tea", emoji: "🍵"), .init(name: "Cola", emoji: "🥤"), .init(name: "Wine", emoji: "🍷"),
+            .init(name: "Beer", emoji: "🍺"),
+        ]),
+        GroceryCategory(name: "Household", emoji: "🧻", items: [
+            .init(name: "Toilet paper", emoji: "🧻"), .init(name: "Kitchen roll", emoji: "🧻"), .init(name: "Dish soap", emoji: "🧼"),
+            .init(name: "Bin bags", emoji: "🗑️"), .init(name: "Sponges", emoji: "🧽"), .init(name: "Baking paper", emoji: "📜"),
+        ]),
+    ]
+
+    static var allItems: [GroceryItem] { categories.flatMap(\.items) }
+
+    /// Category for an item name; unknown items go to "Other" (sorted last).
+    static func category(for name: String) -> String {
+        let key = name.lowercased()
+        return categories.first { $0.items.contains { $0.name.lowercased() == key } }?.name ?? other
+    }
+
+    static func emoji(for name: String) -> String {
+        let key = name.lowercased()
+        return allItems.first { $0.name.lowercased() == key }?.emoji
+            ?? allItems.first { key.contains($0.name.lowercased()) }?.emoji
+            ?? "🛒"
+    }
+
+    /// Which section an item on the list shows in: its saved aisle if that's a known
+    /// category, otherwise looked up by name (old items still have aisles like "Other").
+    static func section(name: String, aisle: String) -> String {
+        categories.contains { $0.name == aisle } ? aisle : category(for: name)
+    }
+
+    /// Where a bought item goes in the pantry.
+    static func pantryPlace(for category: String) -> String {
+        switch category {
+        case "Frozen": "Freezer"
+        case "Fruit & Veg", "Dairy & Eggs", "Meat & Fish": "Fridge"
+        default: "Shelf"
+        }
+    }
+
+    /// Position in the store walk; "Other" and unknown categories come last.
+    static func order(of category: String) -> Int {
+        categories.firstIndex { $0.name == category } ?? categories.count
+    }
+
+    /// Catalog items whose name contains the search text, best matches (prefix) first.
+    static func search(_ text: String, limit: Int = 12) -> [GroceryItem] {
+        let query = text.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !query.isEmpty else { return [] }
+        let matches = allItems.filter { $0.name.lowercased().contains(query) }
+        let unique = Dictionary(grouping: matches, by: \.name).compactMap(\.value.first)
+        return unique
+            .sorted { ($0.name.lowercased().hasPrefix(query) ? 0 : 1, $0.name) < ($1.name.lowercased().hasPrefix(query) ? 0 : 1, $1.name) }
+            .prefix(limit)
+            .map { $0 }
+    }
+}
+
+// MARK: - Shopping suggestions
+
+enum ShoppingSuggestions {
+    /// Ideas for the list: ingredients from upcoming planned meals, then pantry food running out.
+    /// Skips anything already on the list. Short plan notes (≤ 3 words) count as ingredients.
+    static func make(plans: [ProjectPlan], pantry: [PantryItem], onList: [String],
+                     now: Date = .now, limit: Int = 8) -> [String] {
+        var seen = Set(onList.map { $0.lowercased() })
+        var result: [String] = []
+        func add(_ name: String) {
+            let trimmed = name.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty, seen.insert(trimmed.lowercased()).inserted else { return }
+            result.append(trimmed)
+        }
+        let nextWeek = now.addingTimeInterval(7 * 24 * 60 * 60)
+        for plan in plans where plan.date >= now && plan.date <= nextWeek {
+            for step in plan.steps where step.text.split(separator: " ").count <= 3 { add(step.text) }
+        }
+        let soon = now.addingTimeInterval(2 * 24 * 60 * 60)
+        for item in pantry where (item.bestBy ?? .distantFuture) <= soon { add(item.name) }
+        return Array(result.prefix(limit))
+    }
+}
+
+// MARK: - Amounts ("2× milk", "500 g mince")
+
+enum GroceryInput {
+    private static let units = ["g", "kg", "ml", "l", "pack", "packs", "can", "cans", "bottle", "bottles",
+                                "stk", "stück", "dose", "dosen", "packung", "flasche", "bund", "bunch"]
+
+    /// Splits what someone typed into a name and an amount: "2 milk" → ("Milk", "2×"),
+    /// "500 g mince" → ("Mince", "500 g"), "eggs x6" → ("Eggs", "6×"), "basil" → ("Basil", "").
+    static func parse(_ text: String) -> (name: String, amount: String) {
+        var words = text.split(separator: " ").map(String.init)
+        var amount = ""
+        if let first = words.first, let number = leadingNumber(first) {
+            let rest = first.dropFirst(number.count).lowercased()
+            if rest == "x" || rest == "×" {                       // "2x milk"
+                amount = number + "×"; words.removeFirst()
+            } else if units.contains(rest) {                     // "500g mince"
+                amount = number + " " + rest; words.removeFirst()
+            } else if rest.isEmpty, words.count > 1 {
+                words.removeFirst()
+                if let unit = words.first?.lowercased(), units.contains(unit), words.count > 1 {
+                    amount = number + " " + unit; words.removeFirst()   // "500 g mince"
+                } else if let x = words.first?.lowercased(), x == "x" || x == "×", words.count > 1 {
+                    amount = number + "×"; words.removeFirst()           // "2 x milk"
+                } else {
+                    amount = number + "×"                                // "2 milk"
+                }
+            }
+        } else if words.count > 1, let last = words.last?.lowercased(),
+                  last.hasPrefix("x") || last.hasPrefix("×"),
+                  let number = leadingNumber(String(last.dropFirst())), number.count == last.count - 1 {
+            amount = number + "×"; words.removeLast()                    // "eggs x6"
+        }
+        let name = words.joined(separator: " ").trimmingCharacters(in: .whitespaces)
+        return (name.prefix(1).uppercased() + name.dropFirst(), amount)
+    }
+
+    private static func leadingNumber(_ word: String) -> String? {
+        let digits = word.prefix { $0.isNumber || $0 == "," || $0 == "." }
+        guard let first = digits.first, first.isNumber else { return nil }
+        return String(digits)
+    }
+}
+
+// MARK: - Your store's layout
+
+extension GroceryCatalog {
+    /// Category names in the user's own walking order. Unknown names are dropped and
+    /// categories the user hasn't placed yet keep their default position at the end.
+    static func storeOrder(saved: String) -> [String] {
+        let names = categories.map(\.name)
+        var result = saved.split(separator: "|").map(String.init).filter { names.contains($0) }
+        result = result.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+        return result + names.filter { !result.contains($0) }
+    }
+
+    /// Position of a category in a custom order; "Other" is always last.
+    static func order(of category: String, in storeOrder: [String]) -> Int {
+        storeOrder.firstIndex(of: category) ?? storeOrder.count
+    }
+}
+
+// MARK: - Sending a list to a friend
+
+enum ShoppingListText {
+    /// "• 2× Milk" lines that read well in any messenger and can be pasted back into Chef.
+    static func make(_ items: [(name: String, amount: String)]) -> String {
+        let lines = items.map { "• " + ($0.amount.isEmpty ? "" : $0.amount + " ") + $0.name }
+        return (["🛒 Shopping list from Chef"] + lines).joined(separator: "\n")
+    }
+
+    /// Reads a pasted list back: one item per line, bullets and headings ignored.
+    static func parse(_ text: String) -> [(name: String, amount: String)] {
+        text.split(whereSeparator: \.isNewline).compactMap { line in
+            var clean = line.trimmingCharacters(in: .whitespaces)
+            guard !clean.hasPrefix("🛒") else { return nil }
+            clean = String(clean.drop { "•-*–☐ ".contains($0) })
+            // The list we send says "2× Milk"; treat "2×" like "2x".
+            let item = GroceryInput.parse(clean.replacingOccurrences(of: "×", with: "x"))
+            return item.name.isEmpty ? nil : item
+        }
+    }
+}
+
+// MARK: - Ingredients a recipe needs
+
+enum RecipeIngredients {
+    /// "Tomatoes" and "tomato", "Eggs" and "egg" count as the same thing.
+    static func normalized(_ name: String) -> String {
+        let lower = name.lowercased().trimmingCharacters(in: .whitespaces)
+        if lower.hasSuffix("oes") { return String(lower.dropLast(2)) }
+        if lower.hasSuffix("s") && !lower.hasSuffix("ss") { return String(lower.dropLast()) }
+        return lower
+    }
+
+    /// Catalog groceries mentioned in free text ("pasta with tomatoes and garlic").
+    static func mentioned(in text: String) -> [String] {
+        let found = GroceryCatalog.allItems.map(\.name).filter { name in
+            let pattern = "\\b" + NSRegularExpression.escapedPattern(for: normalized(name))
+            return text.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
+        }
+        // "Olive oil" was said, so don't also list plain "Oil".
+        let unique = found.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        return unique.filter { short in
+            !unique.contains { $0 != short && normalized($0).contains(normalized(short)) }
+        }
+    }
+
+    /// What still has to be bought: not in the pantry and not already on the list.
+    static func missing(_ ingredients: [String], pantry: [String], onList: [String]) -> [String] {
+        let have = Set((pantry + onList).map(normalized))
+        var seen = Set<String>()
+        return ingredients.filter { name in
+            let key = normalized(name)
+            return !key.isEmpty && !have.contains(key) && seen.insert(key).inserted
+        }
+    }
+}
+
+// MARK: - Supermarket links
+
+enum StoreLinks {
+    /// Home pages of German supermarket chains, used when Maps has no website for a store.
+    /// Their weekly offers (Prospekt) are one tap away from there.
+    static let chains: [(keyword: String, url: String)] = [
+        ("rewe", "https://www.rewe.de"), ("edeka", "https://www.edeka.de"), ("lidl", "https://www.lidl.de"),
+        ("aldi süd", "https://www.aldi-sued.de"), ("aldi sud", "https://www.aldi-sued.de"),
+        ("aldi nord", "https://www.aldi-nord.de"), ("aldi", "https://www.aldi-sued.de"),
+        ("kaufland", "https://www.kaufland.de"), ("penny", "https://www.penny.de"),
+        ("netto", "https://www.netto-online.de"), ("norma", "https://www.norma-online.de"),
+        ("globus", "https://www.globus.de"), ("tegut", "https://www.tegut.com"),
+    ]
+
+    /// Maps files some bistros, kiosks and market halls as "food market"; keep real grocery stores.
+    static func looksLikeGroceryStore(name: String, isFoodMarket: Bool) -> Bool {
+        if homepage(forStoreNamed: name) != nil { return true }
+        let lower = name.lowercased()
+        let notAStore = ["bistro", "restaurant", "café", "cafe", "imbiss", "bar", "kiosk", "späti",
+                         "bäckerei", "wochenmarkt", "markthalle", "bahnhof"]
+        let words = Set(lower.split { !$0.isLetter }.map(String.init))
+        let excluded = notAStore.contains { words.contains($0) || ($0.count > 5 && lower.contains($0)) }
+        return isFoodMarket && !excluded
+    }
+
+    static func homepage(forStoreNamed name: String) -> URL? {
+        let lower = name.lowercased()
+        return chains.first { lower.contains($0.keyword) }.flatMap { URL(string: $0.url) }
+    }
+}

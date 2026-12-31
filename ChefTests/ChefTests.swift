@@ -1,0 +1,483 @@
+//
+//  ChefTests.swift
+//  ChefTests
+//
+//  Unit tests for Chef's data and cooking flow.
+//
+
+import Foundation
+import SwiftData
+import Testing
+@testable import MyApp
+
+/// Fresh database in memory, so tests never touch real data.
+@MainActor
+private func makeContainer() throws -> ModelContainer {
+    try ModelContainer(for: Gadget.self, PantryItem.self, ShoppingItem.self,
+                       Meal.self, ProjectPlan.self, FriendRating.self,
+                       configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+}
+
+// MARK: - Cooking flow
+
+@MainActor
+@Suite("Cooking flow")
+struct CookingFlowTests {
+
+    @Test func eachLineBecomesAStep() {
+        let plan = CookPlan.fromLines("Boil water\n\n  Cook pasta  \nDrain")
+        #expect(plan.steps.map(\.text) == ["Boil water", "Cook pasta", "Drain"])
+        #expect(plan.title == "My recipe")
+        #expect(plan.steps.allSatisfy { $0.minutes == 0 && $0.senseQuestion.isEmpty })
+    }
+
+    @Test func singleLineIsAlsoTheTitle() {
+        let plan = CookPlan.fromLines("Scrambled eggs")
+        #expect(plan.title == "Scrambled eggs")
+        #expect(plan.steps.count == 1)
+    }
+
+    @Test func emptyNotesGiveNoSteps() {
+        #expect(CookPlan.fromLines("  \n \n").steps.isEmpty)
+    }
+
+    @Test func aiDraftNeverHasNegativeTimers() {
+        let steps = CookPlan.steps(from: [
+            StepDraft(text: "Fry onion", minutes: -3, senseQuestion: "Soft?"),
+            StepDraft(text: "Simmer", minutes: 15, senseQuestion: ""),
+        ])
+        #expect(steps.map(\.minutes) == [0, 15])
+        #expect(steps[0].senseQuestion == "Soft?")
+    }
+
+    @Test func finishedMealKeepsRatingAndWhatYouNoticed() {
+        let steps = [PlanStep(text: "Fry garlic", minutes: 2, senseQuestion: "Golden?"),
+                     PlanStep(text: "Add tomatoes"),
+                     PlanStep(text: "Taste", senseQuestion: "Salty enough?")]
+        let meal = Meal.finished(title: "Pasta", steps: steps, stars: 4, feedback: "  More garlic \n",
+                                 answers: [2: "Needs salt", 0: "Yes", 1: "   "])
+        #expect(meal.title == "Pasta")
+        #expect(meal.stars == 4)
+        #expect(meal.feedback == "More garlic")
+        #expect(meal.steps == steps)
+        // Sorted by step, blank answers dropped.
+        #expect(meal.senseNotes == [SenseNote(question: "Golden?", answer: "Yes"),
+                                    SenseNote(question: "Salty enough?", answer: "Needs salt")])
+    }
+
+    @Test(arguments: [(-2, 0), (0, 0), (3, 3), (9, 5)])
+    func starsStayBetweenZeroAndFive(input: Int, expected: Int) {
+        let meal = Meal.finished(title: "Soup", steps: [], stars: input, feedback: "", answers: [:])
+        #expect(meal.stars == expected)
+    }
+
+    @Test func answersForMissingStepsAreIgnored() {
+        let meal = Meal.finished(title: "Soup", steps: [PlanStep(text: "Heat")], stars: 0,
+                                 feedback: "", answers: [5: "Ghost answer"])
+        #expect(meal.senseNotes.isEmpty)
+    }
+
+    @Test func savedMealCanBeReadBack() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let meal = Meal.finished(title: "Curry", steps: [PlanStep(text: "Fry", minutes: 5, senseQuestion: "Brown?")],
+                                 stars: 5, feedback: "Great", answers: [0: "Yes"])
+        context.insert(meal)
+        try context.save()
+
+        let saved = try context.fetch(FetchDescriptor<Meal>())
+        #expect(saved.count == 1)
+        #expect(saved.first?.steps.first?.minutes == 5)
+        #expect(saved.first?.senseNotes.first?.answer == "Yes")
+    }
+}
+
+// MARK: - Data
+
+@MainActor
+@Suite("Data")
+struct DataTests {
+
+    @Test func sampleDataFillsEveryList() throws {
+        let container = try makeContainer()  // keep alive: the context needs its container
+        let context = container.mainContext
+        SampleData.insert(into: context)
+
+        #expect(try context.fetchCount(FetchDescriptor<Meal>()) == 3)
+        #expect(try context.fetchCount(FetchDescriptor<ProjectPlan>()) == 2)
+        #expect(try context.fetchCount(FetchDescriptor<PantryItem>()) == 7)
+        #expect(try context.fetchCount(FetchDescriptor<ShoppingItem>()) == 4)
+        #expect(try context.fetchCount(FetchDescriptor<FriendRating>()) == 3)
+    }
+
+    @Test func deletingAMealDeletesItsRatings() throws {
+        let container = try makeContainer()  // keep alive: the context needs its container
+        let context = container.mainContext
+        let meal = Meal(title: "Pasta")
+        context.insert(meal)
+        meal.ratings = [FriendRating(friend: "Mia", stars: 5)]
+        try context.save()
+
+        context.delete(meal)
+        try context.save()
+        #expect(try context.fetchCount(FetchDescriptor<FriendRating>()) == 0)
+    }
+
+    @Test func boughtItemsMoveToPantry() throws {
+        let container = try makeContainer()  // keep alive: the context needs its container
+        let context = container.mainContext
+        let items = [ShoppingItem(name: "Milk", done: true),
+                     ShoppingItem(name: "Bread"),
+                     ShoppingItem(name: "Eggs", done: true)]
+        items.forEach(context.insert)
+
+        let moved = PantryLogic.moveBought(items, in: context)
+        try context.save()
+
+        #expect(moved == 2)
+        let pantry = try context.fetch(FetchDescriptor<PantryItem>(sortBy: [SortDescriptor(\.name)]))
+        #expect(pantry.map(\.name) == ["Eggs", "Milk"])
+        let left = try context.fetch(FetchDescriptor<ShoppingItem>())
+        #expect(left.map(\.name) == ["Bread"])
+    }
+
+    @Test(arguments: [("fridge", "Fridge"), (" FREEZER ", "Freezer"), ("Shelf", "Shelf"), ("cupboard", "Shelf")])
+    func scannedPlacesMatchOurPlaces(text: String, expected: String) {
+        #expect(PantryLogic.place(matching: text) == expected)
+    }
+
+    @Test func scanOnlyAddsNewFood() {
+        let found = [FoundFood(name: "Milk", place: "Fridge"),
+                     FoundFood(name: "carrots", place: "Fridge"),
+                     FoundFood(name: "Carrots", place: "Fridge")]
+        let new = PantryLogic.newFoods(found, existing: ["milk"])
+        #expect(new.map(\.name) == ["carrots"])
+    }
+
+    @Test func friendsAreGroupedAndRanked() {
+        let ratings = [FriendRating(friend: "Mia", stars: 5),
+                       FriendRating(friend: "mia ", stars: 3),
+                       FriendRating(friend: "Sam", stars: 5),
+                       FriendRating(friend: "Alex", stars: 4)]
+        let friends = FriendSummary.make(from: ratings)
+        #expect(friends.map(\.name) == ["Sam", "Alex", "Mia"])
+        #expect(friends.last?.count == 2)
+        #expect(friends.last?.averageStars == 4)
+    }
+
+    @Test func friendsWithTheSameAverageAreSortedByName() {
+        let friends = FriendSummary.make(from: [FriendRating(friend: "Zoe", stars: 4),
+                                                FriendRating(friend: "Ben", stars: 4)])
+        #expect(friends.map(\.name) == ["Ben", "Zoe"])
+    }
+}
+
+// MARK: - Music
+
+@MainActor
+@Suite("Music")
+struct MusicTests {
+
+    @Test func spotifyLinkSearchesThePhrase() {
+        let url = MusicPlatform.spotify.searchURL(for: "jazz dinner")
+        #expect(url?.absoluteString == "https://open.spotify.com/search/jazz%20dinner")
+    }
+
+    @Test func appleMusicLinkUsesTerm() throws {
+        let url = try #require(MusicPlatform.appleMusic.searchURL(for: "pop & soul"))
+        let term = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first { $0.name == "term" }?.value
+        #expect(url.host() == "music.apple.com")
+        #expect(term == "pop & soul")
+    }
+
+    @Test func fallbackUsesFirstGenre() {
+        let phases = PlaylistPhase.fallback(genres: "Jazz,Soul")
+        #expect(phases.map(\.name) == ["Prep", "Cook", "Eat"])
+        #expect(phases.map(\.query) == ["Jazz chill", "Jazz upbeat", "Jazz dinner"])
+    }
+
+    @Test func fallbackWorksWithoutGenres() {
+        #expect(PlaylistPhase.fallback(genres: "").first?.query == "Feel good chill")
+    }
+}
+
+// MARK: - Journal calendar
+
+@MainActor
+@Suite("Journal calendar")
+struct JournalCalendarTests {
+    /// Fixed calendar so the tests don't depend on the Mac's settings.
+    private func calendar(firstWeekday: Int) -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Berlin")!
+        calendar.firstWeekday = firstWeekday
+        return calendar
+    }
+
+    private func date(_ year: Int, _ month: Int, _ day: Int, in calendar: Calendar) -> Date {
+        calendar.date(from: DateComponents(year: year, month: month, day: day))!
+    }
+
+    @Test func januaryStartsOnFridayWithMondayFirst() {
+        let calendar = calendar(firstWeekday: 2)            // Monday
+        let grid = JournalCalendar.monthGrid(for: date(2027, 1, 15, in: calendar), calendar: calendar)
+        // 1 January 2027 is a Friday: Mon–Thu are blank.
+        #expect(grid.prefix(4).allSatisfy { $0 == nil })
+        #expect(grid[4] == date(2027, 1, 1, in: calendar))
+        #expect(grid.compactMap { $0 }.count == 31)
+        #expect(grid.last == date(2027, 1, 31, in: calendar))
+    }
+
+    @Test func sundayFirstShiftsTheGrid() {
+        let calendar = calendar(firstWeekday: 1)            // Sunday
+        let grid = JournalCalendar.monthGrid(for: date(2027, 1, 1, in: calendar), calendar: calendar)
+        #expect(grid.prefix(5).allSatisfy { $0 == nil })
+        #expect(grid[5] == date(2027, 1, 1, in: calendar))
+    }
+
+    @Test func februaryInALeapYearHas29Days() {
+        let calendar = calendar(firstWeekday: 2)
+        let grid = JournalCalendar.monthGrid(for: date(2028, 2, 10, in: calendar), calendar: calendar)
+        #expect(grid.compactMap { $0 }.count == 29)
+    }
+
+    @Test func weekdaysStartWithFirstWeekday() {
+        let symbols = JournalCalendar.weekdaySymbols(calendar: calendar(firstWeekday: 2))
+        #expect(symbols.count == 7)
+        #expect(symbols.first == calendar(firstWeekday: 2).veryShortStandaloneWeekdaySymbols[1])
+    }
+
+    @Test func mealsAreGroupedByDay() {
+        let calendar = calendar(firstWeekday: 2)
+        let morning = date(2026, 12, 31, in: calendar).addingTimeInterval(9 * 3600)
+        let evening = date(2026, 12, 31, in: calendar).addingTimeInterval(20 * 3600)
+        let nextDay = date(2027, 1, 1, in: calendar).addingTimeInterval(12 * 3600)
+        let meals = [Meal(title: "A", date: morning), Meal(title: "B", date: evening), Meal(title: "C", date: nextDay)]
+        let byDay = JournalCalendar.byDay(meals, calendar: calendar) { $0.date }
+        #expect(byDay[date(2026, 12, 31, in: calendar)]?.count == 2)
+        #expect(byDay[date(2027, 1, 1, in: calendar)]?.map(\.title) == ["C"])
+    }
+
+    @Test func plannedMealsDefaultToDinner() {
+        let calendar = calendar(firstWeekday: 2)
+        let dinner = JournalCalendar.dinnerTime(on: date(2027, 1, 2, in: calendar), calendar: calendar)
+        #expect(calendar.component(.hour, from: dinner) == 18)
+        #expect(calendar.component(.day, from: dinner) == 2)
+    }
+}
+
+// MARK: - Voice
+
+@Suite("Voice")
+struct VoiceTests {
+    @Test func spokenNotesSplitIntoSteps() {
+        let plan = CookPlan.fromSpeech("boil the pasta then fry the garlic and then add tomatoes. serve with basil")
+        #expect(plan.steps.map(\.text) == ["Boil the pasta", "Fry the garlic", "Add tomatoes", "Serve with basil"])
+        #expect(plan.title == "My recipe")
+    }
+
+    @Test func germanJoinersWork() {
+        let plan = CookPlan.fromSpeech("Zwiebeln schneiden und dann anbraten")
+        #expect(plan.steps.map(\.text) == ["Zwiebeln schneiden", "Anbraten"])
+    }
+
+    @Test func singleSentenceBecomesTitle() {
+        let plan = CookPlan.fromSpeech("pancakes for two")
+        #expect(plan.title == "Pancakes for two")
+        #expect(plan.steps.count == 1)
+    }
+
+    @Test func emptySpeechGivesNoSteps() {
+        #expect(CookPlan.fromSpeech("  ").steps.isEmpty)
+    }
+
+    @Test(arguments: [
+        ("okay next", VoiceCommand.next), ("Weiter!", .next),
+        ("go back", .back), ("zurück", .back),
+        ("say that again", .repeatStep), ("bitte nochmal", .repeatStep),
+        ("start timer", .startTimer), ("Timer starten", .startTimer),
+    ])
+    func commandsAreRecognised(text: String, command: VoiceCommand) {
+        #expect(VoiceCommand.parse(text) == command)
+    }
+
+    @Test func commandMustBeTheLastThingSaid() {
+        #expect(VoiceCommand.parse("next I add the onions and stir them well") == nil)
+        #expect(VoiceCommand.parse("") == nil)
+    }
+}
+
+// MARK: - Shopping
+
+@Suite("Shopping")
+struct ShoppingTests {
+    @Test func catalogFindsCategoryAndEmoji() {
+        #expect(GroceryCatalog.category(for: "tomatoes") == "Fruit & Veg")
+        #expect(GroceryCatalog.category(for: "Unicorn steak") == GroceryCatalog.other)
+        #expect(GroceryCatalog.emoji(for: "Tomatoes") == "🍅")
+        #expect(GroceryCatalog.emoji(for: "Unicorn dust") == "🛒")
+    }
+
+    @Test func storeOrderPutsUnknownLast() {
+        #expect(GroceryCatalog.order(of: "Fruit & Veg") == 0)
+        #expect(GroceryCatalog.order(of: "Fruit & Veg") < GroceryCatalog.order(of: "Household"))
+        #expect(GroceryCatalog.order(of: GroceryCatalog.other) == GroceryCatalog.categories.count)
+    }
+
+    @Test func searchPrefersPrefixMatchesAndHasNoDuplicates() {
+        let results = GroceryCatalog.search("to")
+        #expect(results.first?.name.lowercased().hasPrefix("to") == true)
+        #expect(Set(results.map(\.name)).count == results.count)
+        #expect(GroceryCatalog.search("   ").isEmpty)
+    }
+
+    @Test func oldAislesFallBackToCatalog() {
+        #expect(GroceryCatalog.section(name: "Tomatoes", aisle: "Other") == "Fruit & Veg")
+        #expect(GroceryCatalog.section(name: "Mystery", aisle: "Frozen") == "Frozen")
+        #expect(GroceryCatalog.pantryPlace(for: "Frozen") == "Freezer")
+        #expect(GroceryCatalog.pantryPlace(for: "Dairy & Eggs") == "Fridge")
+        #expect(GroceryCatalog.pantryPlace(for: "Pantry & Spices") == "Shelf")
+    }
+
+    @Test func suggestionsComeFromPlansAndPantryButSkipTheList() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let day: TimeInterval = 24 * 60 * 60
+        let soonPlan = ProjectPlan(title: "Pizza", date: now + day,
+                                   steps: [PlanStep(text: "Dough"), PlanStep(text: "Tomato sauce"),
+                                           PlanStep(text: "Bake it for twenty minutes please")])
+        let farPlan = ProjectPlan(title: "Later", date: now + 30 * day, steps: [PlanStep(text: "Rice")])
+        let milk = PantryItem(name: "Milk", bestBy: now + day)
+        let salt = PantryItem(name: "Salt")
+        let result = ShoppingSuggestions.make(plans: [soonPlan, farPlan], pantry: [milk, salt],
+                                              onList: ["tomato sauce"], now: now)
+        #expect(result == ["Dough", "Milk"])
+    }
+}
+
+// MARK: - Shopping extras
+
+@Suite("Shopping extras") @MainActor
+struct ShoppingExtrasTests {
+    @Test(arguments: [
+        ("2 milk", "Milk", "2×"), ("2x milk", "Milk", "2×"), ("2 x Milk", "Milk", "2×"),
+        ("500 g mince", "Mince", "500 g"), ("500g mince", "Mince", "500 g"), ("1,5 l Milch", "Milch", "1,5 l"),
+        ("eggs x6", "Eggs", "6×"), ("basil", "Basil", ""), ("7up", "7up", ""), ("2", "2", ""),
+    ])
+    func amountsAreSplitFromNames(text: String, name: String, amount: String) {
+        let parsed = GroceryInput.parse(text)
+        #expect(parsed.name == name)
+        #expect(parsed.amount == amount)
+    }
+
+    @Test func customStoreOrderKeepsEveryCategoryOnce() {
+        let order = GroceryCatalog.storeOrder(saved: "Drinks|Bogus|Drinks|Frozen")
+        #expect(order.prefix(2) == ["Drinks", "Frozen"])
+        #expect(order.count == GroceryCatalog.categories.count)
+        #expect(Set(order).count == order.count)
+        #expect(GroceryCatalog.order(of: "Drinks", in: order) == 0)
+        #expect(GroceryCatalog.order(of: GroceryCatalog.other, in: order) == order.count)
+        #expect(GroceryCatalog.storeOrder(saved: "") == GroceryCatalog.categories.map(\.name))
+    }
+
+    @Test func sentListCanBePastedBack() {
+        let text = ShoppingListText.make([("Milk", "2×"), ("Basil", ""), ("Mince", "500 g")])
+        #expect(text.contains("• 2× Milk"))
+        let back = ShoppingListText.parse(text)
+        #expect(back.map(\.name) == ["Milk", "Basil", "Mince"])
+        #expect(back.map(\.amount) == ["2×", "", "500 g"])
+    }
+
+    @Test func pastedPlainListWorksToo() {
+        let back = ShoppingListText.parse("- apples\n\n* 3 lemons\nbread")
+        #expect(back.map(\.name) == ["Apples", "Lemons", "Bread"])
+        #expect(back[1].amount == "3×")
+    }
+
+    @Test func ingredientsAreSpottedInWhatWasSaid() {
+        let found = RecipeIngredients.mentioned(in: "pasta with a tomato and some potatoes")
+        #expect(found.contains("Tomatoes"))
+        #expect(found.contains("Potatoes"))
+        #expect(!found.contains("Bananas"))
+    }
+
+    @Test func onlyMissingIngredientsAreOffered() {
+        let missing = RecipeIngredients.missing(["Tomatoes", "Garlic", "Eggs", "garlic", "Basil"],
+                                                pantry: ["tomato", "Egg"], onList: ["Basil"])
+        #expect(missing == ["Garlic"])
+    }
+
+    @Test func storeHomepageFromChainName() {
+        #expect(StoreLinks.homepage(forStoreNamed: "REWE Markt Müller")?.host() == "www.rewe.de")
+        #expect(StoreLinks.homepage(forStoreNamed: "ALDI Nord")?.host() == "www.aldi-nord.de")
+        #expect(StoreLinks.homepage(forStoreNamed: "Corner Shop") == nil)
+    }
+
+    @Test func buyingAndUndoing() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        ShoppingActions.add("Tomatoes", amount: "2×", existing: [], in: context)
+        let item = try #require(try context.fetch(FetchDescriptor<ShoppingItem>()).first)
+        #expect(item.amount == "2×")
+        #expect(item.aisle == "Fruit & Veg")
+
+        let undo = ShoppingActions.buy(item, pantry: [], toPantry: true, in: context)
+        #expect(item.done)
+        #expect(try context.fetchCount(FetchDescriptor<PantryItem>()) == 1)
+
+        ShoppingActions.revert(undo, in: context)
+        #expect(!item.done)
+        #expect(try context.fetchCount(FetchDescriptor<PantryItem>()) == 0)
+
+        // Adding it again doesn't make a duplicate.
+        ShoppingActions.add("tomatoes", amount: "", existing: [item], in: context)
+        #expect(try context.fetchCount(FetchDescriptor<ShoppingItem>()) == 1)
+        #expect(item.amount == "2×")
+    }
+
+    @Test func householdItemsSkipThePantry() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        ShoppingActions.add("Toilet paper", amount: "", existing: [], in: context)
+        let item = try #require(try context.fetch(FetchDescriptor<ShoppingItem>()).first)
+        let undo = ShoppingActions.buy(item, pantry: [], toPantry: true, in: context)
+        #expect(undo.pantryItem == nil)
+    }
+}
+
+// MARK: - Starting screen
+
+@Suite("Starting screen") @MainActor
+struct StartingScreenTests {
+    @Test func everyQuoteHasTextAndAChef() {
+        #expect(chefQuotes.count == 24)
+        for quote in chefQuotes {
+            #expect(!quote.text.isEmpty)
+            #expect(!quote.chef.isEmpty)
+        }
+    }
+
+    @Test func checkedQuotesAreAvailableForRelease() {
+        #expect(chefQuotes.filter { !$0.verifyFirst }.count == 16)
+        #expect(!ChefQuote.shown.isEmpty)
+    }
+
+    @Test func quoteStaysAtLeastTwoSeconds() {
+        #expect(SplashView.minimumReadTime >= 2)
+        #expect(SplashView.quoteDelay == 1)
+    }
+}
+
+@Suite("Supermarket search")
+struct SupermarketSearchTests {
+    @Test func chainsAlwaysCount() {
+        #expect(StoreLinks.looksLikeGroceryStore(name: "REWE City", isFoodMarket: false))
+    }
+
+    @Test func bistrosAndMarketsAreDropped() {
+        #expect(!StoreLinks.looksLikeGroceryStore(name: "Japan Plaza Bistro", isFoodMarket: true))
+        #expect(!StoreLinks.looksLikeGroceryStore(name: "Wochenmarkt Hackescher Markt", isFoodMarket: true))
+        #expect(StoreLinks.looksLikeGroceryStore(name: "Asia-Mekong Supermarket", isFoodMarket: true))
+        #expect(StoreLinks.looksLikeGroceryStore(name: "Barbaros Market", isFoodMarket: true))   // "bar" only as a whole word
+    }
+}

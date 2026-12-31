@@ -38,6 +38,10 @@ nonisolated struct SenseNote: Codable, Hashable, Sendable {
     var name: String
     var aisle: String
     var done: Bool
+    /// When it was added or ticked off; sorts "Recently used". Has a default so old data migrates.
+    var changedAt: Date = Date.now
+    /// "2×", "500 g" or empty. Has a default so old data migrates.
+    var amount: String = ""
     init(name: String, aisle: String = "Other", done: Bool = false) {
         self.name = name; self.aisle = aisle; self.done = done
     }

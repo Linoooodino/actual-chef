@@ -16,6 +16,7 @@ struct SettingsView: View {
     @AppStorage("kitchenName") private var kitchenName = "Kitchen 1"
     @AppStorage("level") private var level = "Home cook"
     @AppStorage("coaching") private var coaching = "Hints"
+    @State private var addedSamples = false
 
     private var notOwned: [String] {
         allGadgets.filter { item in !gadgets.contains { $0.name == item } }
@@ -47,6 +48,17 @@ struct SettingsView: View {
                 }
             }
             MusicVoiceSections()
+            Section {
+                Button("Add sample meals and groceries", systemImage: "wand.and.stars") {
+                    SampleData.insert(into: context)
+                    addedSamples = true
+                }
+                .disabled(addedSamples)
+            } header: {
+                Text("Demo")
+            } footer: {
+                Text("Fills the Journal and Shop tabs so you can show the app.")
+            }
         }
         .navigationTitle("Settings")
     }

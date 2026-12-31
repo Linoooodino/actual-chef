@@ -1,0 +1,662 @@
+//
+//  CookView.swift
+//  MyApp
+//
+
+import SwiftUI
+import SwiftData
+
+/// Cook tab: talk (or type) through what you're cooking, Chef turns it into steps, then cook step by step.
+struct CookView: View {
+    @AppStorage("level") private var level = "Home cook"
+    @AppStorage("chefName") private var name = ""
+    @Query private var pantry: [PantryItem]
+    @Query private var shoppingItems: [ShoppingItem]
+    @Environment(\.modelContext) private var context
+    /// Groceries the current plan needs (from the AI, or spotted in what was said).
+    @State private var ingredients: [String] = []
+    @State private var addedCount: Int?
+    @State private var listener = VoiceListener()
+    @State private var notes = ""
+    @State private var title = ""
+    @State private var steps: [PlanStep] = []
+    @State private var isPlanning = false
+    @State private var errorMessage: String?
+    @State private var isCooking = false
+    @State private var isTyping = false
+    @FocusState private var notesFocused: Bool
+
+    private var aiReason: String? { ChefAI.unavailableReason }
+    private var hasNotes: Bool { !notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var firstName: String { name.trimmingCharacters(in: .whitespaces) }
+
+    /// Food that goes off soonest first, so the chips nudge you to use it up.
+    private var pantrySuggestions: [PantryItem] {
+        pantry.sorted { ($0.bestBy ?? .distantFuture) < ($1.bestBy ?? .distantFuture) }.prefix(8).map { $0 }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 28) {
+                if let aiReason { AIUnavailableBanner(reason: aiReason) }
+
+                header
+
+                MicOrb(isListening: listener.isListening, isPreparing: listener.isPreparing) {
+                    Task { await toggleListening() }
+                }
+                .disabled(isPlanning)
+
+                if let message = listener.errorMessage ?? errorMessage {
+                    Text(message)
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                        .multilineTextAlignment(.center)
+                }
+
+                if listener.isListening || hasNotes || isTyping {
+                    notesCard
+                } else {
+                    Button("Type instead", systemImage: "keyboard") {
+                        isTyping = true
+                        notesFocused = true
+                    }
+                    .buttonStyle(.glass)
+                }
+
+                if !pantrySuggestions.isEmpty && steps.isEmpty { pantryChips }
+
+                if !steps.isEmpty {
+                    planCard
+                    missingCard
+                    MusicSection(dish: title)
+                }
+            }
+            .padding()
+            .padding(.bottom, 20)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .navigationTitle("Cook")
+        .navigationBarTitleDisplayMode(.inline)
+        .safeAreaBar(edge: .bottom) {
+            if !steps.isEmpty {
+                Button("Start cooking", systemImage: "flame") { isCooking = true }
+                    .buttonStyle(.glassProminent)
+                    .controlSize(.large)
+                    .padding()
+            }
+        }
+        .fullScreenCover(isPresented: $isCooking) {
+            CookingSessionView(title: title, steps: steps) {
+                // Clear the plan once the meal is saved to the journal.
+                notes = ""; steps = []; title = ""; isTyping = false
+            }
+        }
+        .onDisappear { Task { await listener.stop() } }
+    }
+
+    // MARK: Parts
+
+    private var header: some View {
+        VStack(spacing: 6) {
+            Text(firstName.isEmpty ? "What are we cooking?" : "What are we cooking, \(firstName)?")
+                .font(.largeTitle.bold())
+                .fontDesign(.rounded)
+            Text(listener.isListening
+                 ? "Tell me the dish and how you'd make it. Tap again when you're done."
+                 : "Tap the mic and talk me through it.")
+                .foregroundStyle(.secondary)
+                .contentTransition(.opacity)
+        }
+        .multilineTextAlignment(.center)
+        .padding(.top, 8)
+    }
+
+    /// What was said or typed. Editable, so you can fix words the mic got wrong.
+    private var notesCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if listener.isListening {
+                // Live words while talking: settled text in full colour, the current guess faded.
+                let settled = [notes, listener.finalText].filter { !$0.isEmpty }.joined(separator: " ")
+                let live = Text(listener.liveText).foregroundStyle(.secondary)
+                Text("\(settled.isEmpty ? "" : settled + " ")\(live)")
+                    .font(.title3)
+                    .frame(maxWidth: .infinity, minHeight: 60, alignment: .topLeading)
+                    .animation(.default, value: listener.transcript)
+                    .accessibilityLabel(listener.transcript.isEmpty ? "Listening" : listener.transcript)
+            } else {
+                TextField("Pasta with tomatoes, garlic and basil for two…", text: $notes, axis: .vertical)
+                    .font(.title3)
+                    .lineLimit(2...8)
+                    .focused($notesFocused)
+            }
+
+            HStack {
+                Button("Clear", systemImage: "xmark") {
+                    notes = ""; steps = []; title = ""; errorMessage = nil; ingredients = []; addedCount = nil
+                    listener.reset()
+                    isTyping = false
+                }
+                .labelStyle(.iconOnly)
+                .disabled(listener.isListening || isPlanning)
+                Spacer()
+                Button {
+                    Task { await makePlan() }
+                } label: {
+                    HStack {
+                        if isPlanning { ProgressView() } else { Image(systemName: "sparkles") }
+                        Text(steps.isEmpty ? "Make a plan" : "Plan again")
+                    }
+                }
+                .buttonStyle(.glassProminent)
+                .disabled(!hasNotes || isPlanning || listener.isListening)
+            }
+        }
+        .padding()
+        .glassEffect(in: .rect(cornerRadius: 24))
+    }
+
+    private var pantryChips: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Cook with what you have")
+                .font(.headline)
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(pantrySuggestions) { item in
+                        Button("\(item.icon) \(item.name)") { use(item.name) }
+                            .buttonStyle(.glass)
+                            .accessibilityHint("Adds \(item.name) to what you're cooking")
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            .scrollIndicators(.hidden)
+            .scrollClipDisabled()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var planCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text(title).font(.title2.bold())
+                Spacer()
+                Text("\(steps.count) steps").font(.subheadline).foregroundStyle(.secondary)
+            }
+            ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                StepRow(number: index + 1, step: step)
+                if index < steps.count - 1 { Divider() }
+            }
+        }
+        .padding()
+        .glassEffect(in: .rect(cornerRadius: 24))
+        .transition(.blurReplace)
+    }
+
+    private var missing: [String] {
+        RecipeIngredients.missing(ingredients, pantry: pantry.map(\.name),
+                                  onList: shoppingItems.filter { !$0.done }.map(\.name))
+    }
+
+    /// "You're missing 4 things" with a one-tap add to the shopping list.
+    @ViewBuilder private var missingCard: some View {
+        if let addedCount {
+            Label("Added \(addedCount) to your shopping list", systemImage: "checkmark.circle.fill")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Mode.shop.color)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else if !missing.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(missing.count == 1 ? "You're missing 1 thing" : "You're missing \(missing.count) things")
+                    .font(.headline)
+                Text(missing.map { "\(GroceryCatalog.emoji(for: $0)) \($0)" }.joined(separator: "   "))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Button("Add to shopping list", systemImage: "cart.badge.plus") {
+                    let names = missing
+                    for name in names {
+                        ShoppingActions.add(name, amount: "", existing: shoppingItems, in: context)
+                    }
+                    withAnimation(.snappy) { addedCount = names.count }
+                }
+                .buttonStyle(.glassProminent)
+                .tint(Mode.shop.color)
+            }
+            .padding()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassEffect(in: .rect(cornerRadius: 24))
+        }
+    }
+
+    // MARK: Actions
+
+    private func toggleListening() async {
+        notesFocused = false
+        if listener.isListening {
+            await listener.stop()
+            let said = listener.transcript
+            listener.reset()
+            guard !said.isEmpty else { return }
+            notes = hasNotes ? notes + " " + said : said
+            // Talking is the main way in, so plan straight away.
+            await makePlan()
+        } else {
+            errorMessage = nil
+            await listener.start()
+        }
+    }
+
+    private func use(_ food: String) {
+        isTyping = true
+        notes = hasNotes ? notes.trimmingCharacters(in: .whitespaces) + ", " + food : "Something with " + food
+    }
+
+    private func makePlan() async {
+        notesFocused = false
+        isPlanning = true
+        errorMessage = nil
+        defer { isPlanning = false }
+        if aiReason == nil {
+            do {
+                let draft = try await ChefAI.plan(from: notes, level: level)
+                withAnimation(.snappy) {
+                    title = draft.title
+                    steps = CookPlan.steps(from: draft.steps)
+                    ingredients = draft.ingredients.isEmpty ? RecipeIngredients.mentioned(in: notes) : draft.ingredients
+                    addedCount = nil
+                }
+                return
+            } catch {
+                // The raw system error is not helpful to show; keep it in the console for debugging.
+                print("ChefAI.plan failed:", error)
+                errorMessage = "Chef's AI couldn't help this time, so your own words became the steps."
+            }
+        }
+        // Without the AI: typed lines become steps, spoken sentences ("…then…") become steps.
+        let plan = notes.contains("\n") ? CookPlan.fromLines(notes) : CookPlan.fromSpeech(notes)
+        withAnimation(.snappy) {
+            (title, steps) = plan
+            ingredients = RecipeIngredients.mentioned(in: notes)
+            addedCount = nil
+        }
+    }
+}
+
+/// The big purple microphone button. Rings pulse out while it's listening.
+struct MicOrb: View {
+    let isListening: Bool
+    let isPreparing: Bool
+    let action: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric private var size = 150
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                if isListening && !reduceMotion {
+                    TimelineView(.animation) { context in
+                        let time = context.date.timeIntervalSinceReferenceDate
+                        ZStack {
+                            ForEach(0..<3) { ring in
+                                // Each ring grows and fades over 2 s, a third of a cycle apart.
+                                let phase = (time / 2 + Double(ring) / 3).truncatingRemainder(dividingBy: 1)
+                                Circle()
+                                    .stroke(Mode.cook.color.opacity(0.6 * (1 - phase)), lineWidth: 3)
+                                    .scaleEffect(1 + phase * 0.6)
+                            }
+                        }
+                    }
+                }
+                Circle()
+                    .fill(LinearGradient(colors: [Mode.cook.color.opacity(0.75), Mode.cook.color],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .shadow(color: Mode.cook.color.opacity(isListening ? 0.7 : 0.35),
+                            radius: isListening ? 30 : 16, y: 8)
+                    .scaleEffect(isListening ? 1.06 : 1)
+                if isPreparing {
+                    ProgressView().tint(.white).controlSize(.large)
+                } else {
+                    Image(systemName: isListening ? "stop.fill" : "mic.fill")
+                        .font(.system(size: size * 0.32, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .contentTransition(.symbolEffect(.replace))
+                }
+            }
+            .frame(width: size, height: size)
+            .padding(size * 0.3)        // room for the rings
+            .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .animation(.spring(duration: 0.5), value: isListening)
+        .sensoryFeedback(.impact, trigger: isListening)
+        .accessibilityLabel(isListening ? "Stop listening" : "Talk to Chef")
+        .accessibilityHint(isListening ? "Chef makes a plan from what you said" : "Tell Chef what you want to cook")
+    }
+}
+
+struct StepRow: View {
+    let number: Int
+    let step: PlanStep
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text("\(number)")
+                .font(.headline)
+                .foregroundStyle(.tint)
+                .frame(minWidth: 20)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(step.text)
+                HStack(spacing: 12) {
+                    if step.minutes > 0 {
+                        Label("\(step.minutes) min", systemImage: "timer")
+                    }
+                    if !step.senseQuestion.isEmpty {
+                        Label("Check", systemImage: "eye")
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Full-screen, one step at a time, with timer, spoken steps and sense checks.
+struct CookingSessionView: View {
+    let title: String
+    let steps: [PlanStep]
+    var onSaved: () -> Void = {}
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var context
+    @AppStorage("voice") private var voice = "female"
+    @AppStorage("coaching") private var coaching = "Hints"
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var index = 0
+    @State private var timerEnd: Date?
+    @State private var answers: [Int: String] = [:]
+    @State private var finished = false
+    @State private var stars = 0
+    @State private var feedback = ""
+    @State private var listener = VoiceListener()
+    @State private var handsFree = false
+
+    private var step: PlanStep { steps[index] }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if finished { finishForm } else { stepScreen }
+            }
+            .background { LiquidBackground(color: Mode.cook.color) }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close", systemImage: "xmark") { dismiss() }
+                }
+                if !finished {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button(handsFree ? "Hands-free on" : "Hands-free off",
+                               systemImage: handsFree ? "waveform.circle.fill" : "waveform.circle") {
+                            Task { await toggleHandsFree() }
+                        }
+                        .symbolEffect(.variableColor.iterative, isActive: handsFree && listener.isListening)
+                        .accessibilityHint("Say next, back, repeat or start timer")
+                    }
+                }
+            }
+        }
+        .tint(Mode.cook.color)
+        .onChange(of: index, initial: true) {
+            timerEnd = nil
+            if coaching != "Quiet" { Speaker.shared.say(step.text, voice: voice) }
+            listener.reset(skipCurrentPhrase: true)
+        }
+        .onChange(of: listener.transcript) { handleVoice() }
+        .onChange(of: finished) { if finished { Task { await stopHandsFree() } } }
+        .onDisappear { Task { await listener.stop() } }
+    }
+
+    // MARK: Hands-free
+
+    private func toggleHandsFree() async {
+        if handsFree { await stopHandsFree(); return }
+        await listener.start()
+        handsFree = listener.isListening
+    }
+
+    private func stopHandsFree() async {
+        handsFree = false
+        await listener.stop()
+        listener.reset()
+    }
+
+    /// Runs a spoken command, then forgets what was heard so it can't fire twice.
+    private func handleVoice() {
+        guard handsFree, !finished else { return }
+        // Chef reading the step aloud shouldn't count as the user talking.
+        if Speaker.shared.isSpeaking { listener.reset(skipCurrentPhrase: true); return }
+        guard let command = VoiceCommand.parse(listener.transcript) else { return }
+        listener.reset(skipCurrentPhrase: true)
+        switch command {
+        case .next:
+            if index == steps.count - 1 { finished = true } else { index += 1 }
+        case .back:
+            if index > 0 { index -= 1 }
+        case .repeatStep:
+            Speaker.shared.say(step.text, voice: voice)
+        case .startTimer:
+            if step.minutes > 0 { timerEnd = .now.addingTimeInterval(Double(step.minutes) * 60) }
+        }
+    }
+
+    private var stepScreen: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                if handsFree { handsFreeBanner }
+                ProgressView(value: Double(index + 1), total: Double(steps.count))
+                Text("Step \(index + 1) of \(steps.count)")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Text(step.text)
+                    .font(.title.bold())
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if step.minutes > 0 { timerView }
+
+                if !step.senseQuestion.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label(step.senseQuestion, systemImage: "eye")
+                            .font(.headline)
+                        TextField("What do you notice?", text: answerBinding)
+                            .textFieldStyle(.roundedBorder)
+                    }
+                }
+
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding()
+        }
+        .safeAreaBar(edge: .bottom) {
+            HStack {
+                Button("Back", systemImage: "chevron.left") { index -= 1 }
+                    .buttonStyle(.glass)
+                    .disabled(index == 0)
+                Spacer()
+                Button {
+                    if index == steps.count - 1 { finished = true } else { index += 1 }
+                } label: {
+                    // Icon after the text, so the arrow points forward.
+                    HStack {
+                        Text(index == steps.count - 1 ? "Finish" : "Next")
+                        Image(systemName: index == steps.count - 1 ? "checkmark" : "chevron.right")
+                    }
+                }
+                .buttonStyle(.glassProminent)
+            }
+            .controlSize(.large)
+            .padding()
+        }
+    }
+
+    private var handsFreeBanner: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label("Listening for “next”, “back”, “repeat” or “start timer”", systemImage: "waveform")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.tint)
+            if !listener.transcript.isEmpty {
+                Text(listener.transcript)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.head)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassEffect(in: .rect(cornerRadius: 16))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var timerView: some View {
+        // Stack vertically at very large text sizes so the time never gets cut off.
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout())
+        return layout {
+            if let timerEnd {
+                // Redraw every second while the timer runs.
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    let left = max(0, Int(timerEnd.timeIntervalSince(context.date).rounded(.up)))
+                    Label(left == 0 ? "Time's up!" : String(format: "%d:%02d", left / 60, left % 60),
+                          systemImage: left == 0 ? "bell.fill" : "timer")
+                        .font(.largeTitle.monospacedDigit())
+                        .foregroundStyle(left == 0 ? Color.orange : Color.primary)
+                }
+                Spacer()
+                Button("Stop") { self.timerEnd = nil }
+            } else {
+                Button("Start \(step.minutes) min timer", systemImage: "timer") {
+                    timerEnd = .now.addingTimeInterval(Double(step.minutes) * 60)
+                }
+                .buttonStyle(.glass)
+            }
+        }
+    }
+
+    private var answerBinding: Binding<String> {
+        Binding(get: { answers[index] ?? "" }, set: { answers[index] = $0 })
+    }
+
+    private var finishForm: some View {
+        Form {
+            Section("How did it turn out?") {
+                StarPicker(stars: $stars)
+                TextField("Notes for next time", text: $feedback, axis: .vertical)
+                    .lineLimit(2...5)
+            }
+            Section {
+                Button("Save to Journal", systemImage: "book", action: save)
+            }
+        }
+        .scrollContentBackground(.hidden)
+    }
+
+    private func save() {
+        context.insert(Meal.finished(title: title, steps: steps, stars: stars,
+                                     feedback: feedback, answers: answers))
+        onSaved()
+        dismiss()
+    }
+}
+
+/// Music suggestions for prepping, cooking and eating, opened in Spotify or Apple Music.
+struct MusicSection: View {
+    let dish: String
+    @AppStorage("genres") private var genres = ""
+    @AppStorage("musicPlatform") private var platform = MusicPlatform.spotify.rawValue
+    @State private var phases: [PlaylistPhase] = []
+    @State private var isLoading = false
+
+    private var selectedPlatform: MusicPlatform { MusicPlatform(rawValue: platform) ?? .spotify }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label("Music", systemImage: "music.note").font(.headline)
+                Spacer()
+                Picker("Play on", selection: $platform) {
+                    ForEach(MusicPlatform.allCases) { Text($0.rawValue).tag($0.rawValue) }
+                }
+            }
+            Button {
+                Task { await suggest() }
+            } label: {
+                HStack {
+                    Label(phases.isEmpty ? "Suggest music" : "Suggest again", systemImage: "music.note.list")
+                    if isLoading { Spacer(); ProgressView() }
+                }
+            }
+            .buttonStyle(.glass)
+            .disabled(isLoading)
+            ForEach(phases) { phase in
+                if let url = selectedPlatform.searchURL(for: phase.query) {
+                    Link(destination: url) {
+                        LabeledContent {
+                            Image(systemName: "arrow.up.right").foregroundStyle(.secondary)
+                        } label: {
+                            Label {
+                                VStack(alignment: .leading) {
+                                    Text(phase.name).font(.headline)
+                                    Text(phase.query).foregroundStyle(.secondary)
+                                }
+                            } icon: {
+                                Image(systemName: phase.symbol)
+                            }
+                        }
+                    }
+                    .accessibilityHint("Opens \(selectedPlatform.rawValue)")
+                }
+            }
+            if genres.isEmpty {
+                Text("Pick your favourite genres in Settings for better suggestions.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassEffect(in: .rect(cornerRadius: 24))
+    }
+
+    private func suggest() async {
+        guard ChefAI.unavailableReason == nil else {
+            phases = PlaylistPhase.fallback(genres: genres)
+            return
+        }
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            let idea = try await ChefAI.playlist(for: dish, genres: genres.isEmpty ? "any" : genres)
+            phases = PlaylistPhase.phases(from: idea)
+        } catch {
+            print("ChefAI.playlist failed:", error)
+            phases = PlaylistPhase.fallback(genres: genres)
+        }
+    }
+}
+
+#Preview("Cook") {
+    NavigationStack { CookView() }
+        .modelContainer(for: [Meal.self, PantryItem.self, ShoppingItem.self], inMemory: true)
+}
+
+#Preview("Cooking session") {
+    CookingSessionView(title: "Tomato Pasta", steps: [
+        PlanStep(text: "Fry the garlic in olive oil", minutes: 2,
+                 senseQuestion: "Does the garlic smell nutty?"),
+        PlanStep(text: "Add the tomatoes"),
+    ])
+    .modelContainer(for: Meal.self, inMemory: true)
+}
