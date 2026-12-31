@@ -22,39 +22,36 @@ enum Mode: String, CaseIterable, Identifiable {
         }
     }
 
-    // System colours adapt to dark mode.
-    var color: Color {
-        switch self {
-        case .cook: .purple
-        case .shop: .green
-        case .journal: .blue
-        case .friends: .red
-        }
-    }
+    /// Matte paint colours from the asset catalog (Paint folder), each with a light and dark version.
+    /// Accent: tints, icons and filled buttons.
+    var color: Color { Color("\(rawValue.capitalized)Accent") }
+    /// The painted wall behind the tab's screens.
+    var wall: Color { Color("\(rawValue.capitalized)Wall") }
+    /// Text and icons drawn on top of `color`.
+    var onAccent: Color { Color("\(rawValue.capitalized)OnAccent") }
 
     /// Tabs shown in the app, in order.
     static let tabs: [Mode] = Mode.allCases
 }
 
-/// Soft moving blobs behind each screen.
-struct LiquidBackground: View {
-    let color: Color
-    @State private var moved = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+/// Matte painted wall: flat colour, soft limewash, fine grain.
+struct PaintedWall: View {
+    let mode: Mode
 
     var body: some View {
-        ZStack {
-            Color(.systemBackground)
-            Circle().fill(color.opacity(0.3)).frame(width: 320, height: 320).blur(radius: 60)
-                .offset(x: moved ? -60 : -130, y: moved ? -200 : -300)
-            Circle().fill(color.opacity(0.22)).frame(width: 320, height: 320).blur(radius: 60)
-                .offset(x: moved ? 80 : 150, y: moved ? 180 : 80)
-        }
-        .ignoresSafeArea()
-        .onAppear {
-            guard !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 12).repeatForever(autoreverses: true)) { moved = true }
-        }
+        mode.wall
+            .overlay { Image("PaintWash").resizable().scaledToFill().blendMode(.softLight) }
+            .overlay { Image("PaintGrain").resizable(resizingMode: .tile).blendMode(.softLight) }
+            .compositingGroup()
+            .clipped()
+            .ignoresSafeArea()
+            .accessibilityHidden(true)
     }
 }
 
+extension Color {
+    /// Secondary text that stays readable on the painted walls (system grey is too faint).
+    static let inkSecondary = Color("PaintInkSecondary")
+    /// Cards and list rows on top of a wall.
+    static let paintCard = Color("PaintCardFill")
+}

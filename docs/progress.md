@@ -1,5 +1,10 @@
 # Progress (newest first)
 
+## Session, 31 December 2026 (late night)
+- Done: paint stages 1 and 2. Paint colour sets and textures in Assets.xcassets. Each tab has its wall (PaintedWall: matte colour, limewash, grain; the moving blobs are gone) and its accent: Cook ochre, Shop sage, Journal teal, Friends plum. App accent = Cook. Text on accents uses OnAccent (Chef pill letter, genre chips, to-buy tiles, How much? card, filled buttons, mic button, my chat bubbles, friend initials). Stars use PaintStar; use-soon, errors and finished timers use PaintWarn; secondary text uses PaintInkSecondary. The fixed shop green is gone. 115 tests pass.
+- Works on the phone: not checked yet.
+- Next: paint stage 3 (Settings, Onboarding, sheets, widget), then Friends stage 3.
+
 ## Session, 31 December 2026 (night)
 - Done: Friends stage 2. Friends tab has Dishes | People. Dishes lists every meal and plan once, newest activity first, with photo, day, last message or rating, friends' average or "Planned". Search finds dish names, friends and message text. Swipe "Clear chat" asks first and keeps the dish and ratings. (+) opens a dish's chat or adds a rating. Tapping a dish opens a read-only chat (writing comes in stage 3). Demo chats in the sample data. 115 tests pass.
 - Works on the phone: not checked yet.

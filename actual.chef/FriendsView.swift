@@ -245,7 +245,7 @@ struct DishChatView: View {
             .padding()
         }
         .defaultScrollAnchor(.bottom)
-        .background { LiquidBackground(color: Mode.friends.color) }
+        .background { PaintedWall(mode: .friends) }
         .navigationTitle(title)
         .navigationSubtitle(cookedWith.isEmpty ? "Just you" : "with " + cookedWith.joined(separator: ", "))
         .navigationBarTitleDisplayMode(.inline)
@@ -310,8 +310,6 @@ struct DishChatHeader: View {
 /// Yours on the right in dark red, friends' on the left in grey with their name above.
 struct ChatBubble: View {
     let item: DishChat.Item
-    /// Dark enough for white text in light and dark mode.
-    static let mine = Color(red: 0.62, green: 0.11, blue: 0.13)
 
     var body: some View {
         VStack(alignment: item.isMine ? .trailing : .leading, spacing: 3) {
@@ -324,8 +322,8 @@ struct ChatBubble: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
-            .foregroundStyle(item.isMine ? Color.white : Color.primary)
-            .background(item.isMine ? AnyShapeStyle(Self.mine) : AnyShapeStyle(Color(.secondarySystemBackground)),
+            .foregroundStyle(item.isMine ? Mode.friends.onAccent : Color.primary)
+            .background(item.isMine ? AnyShapeStyle(Mode.friends.color) : AnyShapeStyle(Color.paintCard),
                         in: .rect(cornerRadius: 18))
         }
         .frame(maxWidth: .infinity, alignment: item.isMine ? .trailing : .leading)
@@ -381,6 +379,7 @@ struct PeopleList: View {
                 } actions: {
                     Button("Add a rating") { isAdding = true }
                         .buttonStyle(.glassProminent)
+                        .foregroundStyle(Mode.friends.onAccent)
                 }
             }
         }
@@ -394,9 +393,9 @@ struct FriendRow: View {
         HStack(spacing: 12) {
             Text(String(friend.name.first ?? "?").uppercased())
                 .font(.headline)
-                .foregroundStyle(.white)
+                .foregroundStyle(Mode.friends.onAccent)
                 .frame(width: 40, height: 40)
-                .background(Mode.friends.color.gradient, in: .circle)
+                .background(Mode.friends.color, in: .circle)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(friend.name).font(.headline)
@@ -448,7 +447,7 @@ struct FriendDetailView: View {
     var body: some View {
         List(theirRatings) { RatingRow(rating: $0) }
             .scrollContentBackground(.hidden)
-            .background { LiquidBackground(color: Mode.friends.color) }
+            .background { PaintedWall(mode: .friends) }
             .navigationTitle(name)
     }
 }

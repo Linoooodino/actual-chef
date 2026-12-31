@@ -75,6 +75,7 @@ struct OnboardingView: View {
                         if step < 4 { step += 1 } else { finish() }
                     }
                     .buttonStyle(.glassProminent)
+                    .foregroundStyle(Mode.cook.onAccent)
                     .disabled(!canContinue)
                 }
                 .controlSize(.large)

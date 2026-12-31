@@ -220,7 +220,7 @@ struct MealDetailView: View {
             Text("The photo, notes and friends' ratings are deleted too.")
         }
         .scrollContentBackground(.hidden)
-        .background { LiquidBackground(color: Mode.journal.color) }
+        .background { PaintedWall(mode: .journal) }
         .navigationTitle(meal.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

@@ -131,7 +131,7 @@ struct PantryList: View {
         } message: {
             Text(tickOff.map(\.name).joined(separator: ", "))
         }
-        .amountPrompt(for: $askingAmount, color: Mode.shop.color) { name, amount in add(name, amount: amount) }
+        .amountPrompt(for: $askingAmount, mode: .shop) { name, amount in add(name, amount: amount) }
         .sheet(item: $editing) { item in
             PantryEditView(item: item, onRunningLow: { runningLow(item) })
         }
@@ -345,7 +345,7 @@ struct PantryTile: View {
                           systemImage: soon ? "exclamationmark.circle.fill" : "calendar")
                         .labelStyle(.titleAndIcon)
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(soon ? Color.red : Color.secondary)
+                        .foregroundStyle(soon ? Color.paintWarn : Color.inkSecondary)
                 }
             }
             .foregroundStyle(.primary)

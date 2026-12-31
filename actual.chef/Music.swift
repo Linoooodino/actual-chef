@@ -63,8 +63,8 @@ struct GenreChip: View {
             .font(.subheadline)
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
-            .foregroundStyle(isOn ? Color.white : Color.primary)
-            .background(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.fill.tertiary), in: .capsule)
+            .foregroundStyle(isOn ? Mode.cook.onAccent : Color.primary)
+            .background(isOn ? AnyShapeStyle(Mode.cook.color) : AnyShapeStyle(.fill.tertiary), in: .capsule)
     }
 }
 

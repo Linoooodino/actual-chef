@@ -54,12 +54,8 @@ struct StarPicker: View {
 }
 
 extension Color {
-    /// Star colour with enough contrast: deep amber on light backgrounds, yellow on dark.
-    static let star = Color(UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? .systemYellow
-            : UIColor(red: 0.72, green: 0.45, blue: 0.0, alpha: 1)
-    })
+    /// Star colour from the paint palette, readable on every wall in light and dark mode.
+    static let star = Color("PaintStar")
 }
 
 /// Small read-only star row for lists.

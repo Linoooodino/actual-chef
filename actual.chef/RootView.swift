@@ -76,7 +76,8 @@ struct ModeScreen: View {
     var body: some View {
         content
             .scrollContentBackground(.hidden)
-            .background { LiquidBackground(color: mode.color) }
+            .foregroundStyle(.primary, Color.inkSecondary)     // grey secondary text is too faint on paint
+            .background { PaintedWall(mode: mode) }
             .chefToolbar()
     }
 
@@ -105,6 +106,7 @@ extension View {
 struct ChefPill: View {
     @AppStorage("chefName") private var name = ""
     @AppStorage("level") private var level = "Home cook"
+    @AppStorage("lastTab") private var tab = Mode.cook.rawValue
     /// Avatar grows with the user's text size.
     @ScaledMetric(relativeTo: .footnote) private var avatarSize = 28
 
@@ -117,12 +119,12 @@ struct ChefPill: View {
         HStack(spacing: 8) {
             Text(String(name.trimmingCharacters(in: .whitespaces).first ?? "C").uppercased())
                 .font(.footnote.bold())
-                .foregroundStyle(.white)
+                .foregroundStyle((Mode(rawValue: tab) ?? .cook).onAccent)
                 .frame(width: avatarSize, height: avatarSize)
-                .background(.tint, in: .circle)
+                .background((Mode(rawValue: tab) ?? .cook).color, in: .circle)
             VStack(alignment: .leading, spacing: 0) {
                 Text(displayName).font(.footnote.weight(.semibold))
-                Text(level).font(.caption2).foregroundStyle(Color.secondary)
+                Text(level).font(.caption2).foregroundStyle(Color.inkSecondary)
             }
         }
         .accessibilityElement(children: .ignore)

@@ -52,7 +52,7 @@ struct CookView: View {
                 if let message = listener.errorMessage ?? errorMessage {
                     Text(message)
                         .font(.footnote)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Color.paintWarn)
                         .multilineTextAlignment(.center)
                 }
 
@@ -84,6 +84,7 @@ struct CookView: View {
             if !steps.isEmpty {
                 Button("Start cooking", systemImage: "flame") { isCooking = true }
                     .buttonStyle(.glassProminent)
+                    .foregroundStyle(Mode.cook.onAccent)
                     .controlSize(.large)
                     .padding()
             }
@@ -151,6 +152,7 @@ struct CookView: View {
                     }
                 }
                 .buttonStyle(.glassProminent)
+                .foregroundStyle(Mode.cook.onAccent)
                 .disabled(!hasNotes || isPlanning || listener.isListening)
             }
         }
@@ -223,6 +225,7 @@ struct CookView: View {
                 }
                 .buttonStyle(.glassProminent)
                 .tint(Mode.shop.color)
+                .foregroundStyle(Mode.shop.onAccent)
             }
             .padding()
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -316,11 +319,11 @@ struct MicOrb: View {
                             radius: isListening ? 30 : 16, y: 8)
                     .scaleEffect(isListening ? 1.06 : 1)
                 if isPreparing {
-                    ProgressView().tint(.white).controlSize(.large)
+                    ProgressView().tint(Mode.cook.onAccent).controlSize(.large)
                 } else {
                     Image(systemName: isListening ? "stop.fill" : "mic.fill")
                         .font(.system(size: size * 0.32, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Mode.cook.onAccent)
                         .contentTransition(.symbolEffect(.replace))
                 }
             }
@@ -398,7 +401,7 @@ struct CookingSessionView: View {
             Group {
                 if finished { finishForm } else { stepScreen }
             }
-            .background { LiquidBackground(color: Mode.cook.color) }
+            .background { PaintedWall(mode: .cook) }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -512,6 +515,7 @@ struct CookingSessionView: View {
                     }
                 }
                 .buttonStyle(.glassProminent)
+                .foregroundStyle(Mode.cook.onAccent)
             }
             .controlSize(.large)
             .padding()
@@ -549,7 +553,7 @@ struct CookingSessionView: View {
                     Label(left == 0 ? "Time's up!" : String(format: "%d:%02d", left / 60, left % 60),
                           systemImage: left == 0 ? "bell.fill" : "timer")
                         .font(.largeTitle.monospacedDigit())
-                        .foregroundStyle(left == 0 ? Color.orange : Color.primary)
+                        .foregroundStyle(left == 0 ? Color.paintWarn : Color.primary)
                 }
                 Spacer()
                 Button("Stop") { stopTimer(step: index) }
@@ -573,7 +577,7 @@ struct CookingSessionView: View {
                                             : "Step \(step + 1): " + String(format: "%d:%02d", left / 60, left % 60),
                                   systemImage: left == 0 ? "bell.fill" : "timer")
                                 .font(.subheadline.monospacedDigit().weight(.semibold))
-                                .foregroundStyle(left == 0 ? Color.orange : Color.primary)
+                                .foregroundStyle(left == 0 ? Color.paintWarn : Color.primary)
                             Spacer()
                             Button("Stop") { stopTimer(step: step) }.font(.subheadline)
                         }

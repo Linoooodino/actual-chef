@@ -11,7 +11,6 @@ import SwiftData
 
 extension Color {
     /// Dark enough green that white text on it passes contrast checks in light and dark mode.
-    static let shopTile = Color(red: 0.08, green: 0.42, blue: 0.30)
 }
 
 struct ShoppingList: View {
@@ -150,7 +149,8 @@ struct ShoppingList: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.glassProminent)
-            .tint(Color.shopTile)       // darker green so the white text stays readable
+            .tint(Mode.shop.color)
+            .foregroundStyle(Mode.shop.onAccent)
             .controlSize(.large)
             .accessibilityHint("Big tiles, and the screen stays on while you shop")
         }
@@ -505,7 +505,7 @@ struct ShoppingModeView: View {
                 }
                 .padding()
             }
-            .background { LiquidBackground(color: Mode.shop.color) }
+            .background { PaintedWall(mode: .shop) }
             .navigationTitle("\(doneCount) of \(tripItems.count) in basket")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -565,12 +565,12 @@ struct ShopTile: View {
                         .font((large ? Font.subheadline : .caption).weight(.bold).monospacedDigit())
                         .padding(.horizontal, 8)
                         .padding(.vertical, 2)
-                        .background(style == .toBuy ? AnyShapeStyle(.white.opacity(0.25)) : AnyShapeStyle(.fill.secondary),
+                        .background(style == .toBuy ? AnyShapeStyle(Mode.shop.onAccent.opacity(0.2)) : AnyShapeStyle(.fill.secondary),
                                     in: .capsule)
                 }
                 if let offerChain { OfferTag(chain: offerChain, large: large) }
             }
-            .foregroundStyle(style == .toBuy ? Color.white : Color.primary)
+            .foregroundStyle(style == .toBuy ? Mode.shop.onAccent : Color.primary)
             .frame(maxWidth: .infinity, minHeight: large ? 140 : 96)
             .padding(6)
             .background(background, in: .rect(cornerRadius: 18))
@@ -590,9 +590,9 @@ struct ShopTile: View {
 
     private var background: AnyShapeStyle {
         switch style {
-        case .toBuy: AnyShapeStyle(Color.shopTile)
+        case .toBuy: AnyShapeStyle(Mode.shop.color)
         case .recent, .catalog: AnyShapeStyle(.fill.tertiary)
-        case .add: AnyShapeStyle(Color.shopTile.opacity(0.15))
+        case .add: AnyShapeStyle(Mode.shop.color.opacity(0.15))
         }
     }
 }
@@ -626,7 +626,7 @@ struct CategoryGrid: View {
             }
             .padding()
         }
-        .background { LiquidBackground(color: Mode.shop.color) }
+        .background { PaintedWall(mode: .shop) }
         .sensoryFeedback(.impact(weight: .light), trigger: addedCount)
         .amountPrompt(for: $askingAmount) { name, amount in
             withAnimation(.snappy) { ShoppingActions.add(name, amount: amount, existing: allItems, in: context) }
@@ -643,7 +643,7 @@ struct CategoryGrid: View {
     SampleData.insert(into: container.mainContext)
     return NavigationStack {
         ShoppingList()
-            .background { LiquidBackground(color: Mode.shop.color) }
+            .background { PaintedWall(mode: .shop) }
     }
     .tint(Mode.shop.color)
     .modelContainer(container)
@@ -661,7 +661,7 @@ struct CategoryGrid: View {
                                    validUntil: OfferDates.comingSaturday(), source: .demo)])
     return NavigationStack {
         ShoppingList()
-            .background { LiquidBackground(color: Mode.shop.color) }
+            .background { PaintedWall(mode: .shop) }
     }
     .tint(Mode.shop.color)
     .modelContainer(container)

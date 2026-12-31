@@ -35,7 +35,7 @@ private struct AmountRequest: Identifiable {
 /// Shows the "How much?" card while `food` is set, then calls `onPick` with the food and the amount ("" for none).
 struct AmountPrompt: ViewModifier {
     @Binding var food: String?
-    var color: Color = .shopTile
+    var mode: Mode = .shop
     let onPick: (_ name: String, _ amount: String) -> Void
     @Namespace private var zoom
 
@@ -43,7 +43,7 @@ struct AmountPrompt: ViewModifier {
         content
             .environment(\.amountZoom, zoom)
             .fullScreenCover(item: Binding(get: { food.map(AmountRequest.init) }, set: { food = $0?.name })) { request in
-                AmountCard(name: request.name, color: color) { amount in
+                AmountCard(name: request.name, mode: mode) { amount in
                     food = nil
                     if let amount { onPick(request.name, amount) }
                 }
@@ -54,16 +54,16 @@ struct AmountPrompt: ViewModifier {
 }
 
 extension View {
-    func amountPrompt(for food: Binding<String?>, color: Color = .shopTile,
+    func amountPrompt(for food: Binding<String?>, mode: Mode = .shop,
                       onPick: @escaping (_ name: String, _ amount: String) -> Void) -> some View {
-        modifier(AmountPrompt(food: food, color: color, onPick: onPick))
+        modifier(AmountPrompt(food: food, mode: mode, onPick: onPick))
     }
 }
 
 /// The tile, big and in the middle, with the amounts people usually buy, your own amount, or none.
 struct AmountCard: View {
     let name: String
-    var color: Color = .shopTile
+    var mode: Mode = .shop
     /// The amount picked ("" for "Just add it"), or nil when cancelled.
     let onDone: (String?) -> Void
     @State private var typed = ""
@@ -85,10 +85,10 @@ struct AmountCard: View {
                         .font(.title2.bold())
                         .multilineTextAlignment(.center)
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(mode.onAccent)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 22)
-                .background(color, in: .rect(cornerRadius: 24))
+                .background(mode.color, in: .rect(cornerRadius: 24))
 
                 Text("How much?")
                     .font(.headline)
@@ -111,6 +111,8 @@ struct AmountCard: View {
                         .onSubmit(addTyped)
                     Button("Add", action: addTyped)
                         .buttonStyle(.glassProminent)
+                        .tint(mode.color)
+                        .foregroundStyle(mode.onAccent)
                         .disabled(typed.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
 
@@ -139,5 +141,5 @@ struct AmountCard: View {
 
 #Preview("How much?") {
     AmountCard(name: "Milk") { _ in }
-        .background { LiquidBackground(color: Mode.shop.color) }
+        .background { PaintedWall(mode: .shop) }
 }

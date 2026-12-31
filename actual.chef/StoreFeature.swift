@@ -215,7 +215,7 @@ struct StorePickerView: View {
             UserAnnotation()
             ForEach(results, id: \.self) { item in
                 Marker(item: item)
-                    .tint(MyStore.saved?.isSame(as: item) == true ? Color.shopTile : .orange)
+                    .tint(MyStore.saved?.isSame(as: item) == true ? Mode.shop.color : .orange)
                     .tag(item)
             }
         }
@@ -248,7 +248,7 @@ struct StorePickerView: View {
                         }
                         Spacer()
                         if MyStore.saved?.isSame(as: item) == true {
-                            Image(systemName: "checkmark").foregroundStyle(Color.shopTile)
+                            Image(systemName: "checkmark").foregroundStyle(Mode.shop.color)
                         }
                     }
                     .contentShape(.rect)
@@ -275,7 +275,8 @@ struct StorePickerView: View {
                     Spacer()
                     Button("Choose") { Task { await choose(selected) } }
                         .buttonStyle(.glassProminent)
-                        .tint(Color.shopTile)
+                        .tint(Mode.shop.color)
+                        .foregroundStyle(Mode.shop.onAccent)
                 }
             } else if layout == .map, !isLoading {
                 Text(message ?? "Tap a pin to pick your supermarket.")
