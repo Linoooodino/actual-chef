@@ -554,3 +554,37 @@ enum StoreLinks {
         return chains.first { lower.contains($0.keyword) }.flatMap { URL(string: $0.url) }
     }
 }
+
+/// Typical amounts people buy of a food, offered when you add it to the list.
+enum CommonAmounts {
+    private static let byName: [String: [String]] = [
+        "apples": ["1 kg", "4×", "6×"], "bananas": ["3×", "5×", "1 kg"], "lemons": ["1×", "2×", "4×"],
+        "tomatoes": ["500 g", "1 kg", "6×"], "potatoes": ["1 kg", "2,5 kg", "5 kg"], "onions": ["2×", "1 kg", "2 kg"],
+        "garlic": ["1×", "2×", "3×"], "carrots": ["500 g", "1 kg", "2 kg"], "avocado": ["1×", "2×", "4×"],
+        "salad": ["1×", "2×"], "peppers": ["1×", "3×", "500 g"], "fresh basil": ["1×", "2×"],
+        "mushrooms": ["250 g", "500 g"], "berries": ["125 g", "250 g", "500 g"],
+        "bread": ["1×", "500 g", "1 kg"], "rolls": ["4×", "6×", "10×"], "croissants": ["2×", "4×", "6×"],
+        "milk": ["1 l", "2 l", "6 l"], "oat milk": ["1 l", "2 l", "6 l"], "eggs": ["6×", "10×", "12×"],
+        "butter": ["250 g", "500 g"], "cheese": ["200 g", "400 g"], "parmesan": ["100 g", "200 g"],
+        "mozzarella": ["1×", "2×", "3×"], "yogurt": ["500 g", "1 kg", "4×"], "cream": ["200 ml", "400 ml"],
+        "chicken": ["400 g", "600 g", "1 kg"], "minced meat": ["250 g", "500 g", "1 kg"], "steak": ["1×", "2×", "4×"],
+        "bacon": ["100 g", "200 g"], "salmon": ["250 g", "500 g"], "shrimp": ["200 g", "400 g"], "tofu": ["200 g", "400 g"],
+        "pasta": ["500 g", "1 kg", "2 kg"], "rice": ["500 g", "1 kg", "2 kg"], "flour": ["1 kg", "2 kg"],
+        "sugar": ["500 g", "1 kg"], "olive oil": ["500 ml", "750 ml", "1 l"], "chopped tomatoes": ["1×", "2×", "4×"],
+        "chickpeas": ["1×", "2×", "3×"],
+        "water": ["6 × 1,5 l", "12 × 1 l"], "orange juice": ["1 l", "2 l"], "coffee": ["250 g", "500 g", "1 kg"],
+        "cola": ["1,5 l", "6 × 0,33 l"], "wine": ["1×", "2×", "6×"], "beer": ["6×", "12×", "20×"],
+        "toilet paper": ["8×", "16×"], "kitchen roll": ["2×", "4×"],
+    ]
+
+    /// Up to three amounts for this food; pieces by default for things we don't know.
+    static func options(for name: String) -> [String] {
+        if let known = byName[name.lowercased()] { return known }
+        switch GroceryCatalog.category(for: name) {
+        case "Fruit & Veg": return ["1×", "500 g", "1 kg"]
+        case "Meat & Fish": return ["250 g", "500 g", "1 kg"]
+        case "Drinks": return ["1 l", "2 l", "6×"]
+        default: return ["1×", "2×", "3×"]
+        }
+    }
+}

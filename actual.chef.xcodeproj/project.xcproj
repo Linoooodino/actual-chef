@@ -131,6 +131,9 @@
       "id": "3E1864A430E3058600A2FFDE",
       "product": "Products/ChefTests.xctest",
       "product-type": "bundle.unit-test",
+      "dependencies": [
+        "MyApp",
+      ],
       "build-phases": [
         "compile-sources",
         "frameworks",

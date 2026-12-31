@@ -23,6 +23,9 @@ struct ShoppingList: View {
     @AppStorage("storeOrder") private var savedStoreOrder = ""
     @State private var search = ""
     @State private var boughtCount = 0
+    @State private var addedCount = 0
+    /// The food we're asking "How much?" for.
+    @State private var askingAmount: String?
     @State private var undo: ShoppingActions.Undo?
     @State private var editingAmount: ShoppingItem?
     @State private var amountText = ""
@@ -69,7 +72,10 @@ struct ShoppingList: View {
             }
             .animation(.snappy, value: undo?.id)
         }
-        .sensoryFeedback(.success, trigger: boughtCount)
+        // A firm tap when something goes in the basket, a light one when it's added to the list.
+        .sensoryFeedback(.impact(weight: .heavy, intensity: 1), trigger: boughtCount)
+        .sensoryFeedback(.impact(weight: .light), trigger: addedCount)
+        .amountPrompt(for: $askingAmount) { name, amount in add(name, amount: amount) }
         .task(id: undo?.id) {
             // The undo offer disappears after a few seconds.
             guard undo != nil else { return }
@@ -178,7 +184,7 @@ struct ShoppingList: View {
                     HStack(spacing: 8) {
                         ForEach(suggestions, id: \.self) { name in
                             let emoji = GroceryCatalog.emoji(for: name)
-                            Button { add(name) } label: {
+                            Button { askingAmount = name } label: {
                                 if emoji == "🛒" { Label(name, systemImage: "plus") } else { Text("\(emoji) \(name)") }
                             }
                             .buttonStyle(.glass)
@@ -197,7 +203,7 @@ struct ShoppingList: View {
                 Text("Recently used").font(.headline)
                 LazyVGrid(columns: columns, spacing: 10) {
                     ForEach(recent) { item in
-                        ShopTile(name: item.name, style: .recent) { add(item.name) }
+                        ShopTile(name: item.name, amount: item.amount, style: .recent) { askingAmount = item.name }
                             .contextMenu {
                                 Button("Forget", systemImage: "trash", role: .destructive) { context.delete(item) }
                             }
@@ -269,12 +275,16 @@ struct ShoppingList: View {
             LazyVGrid(columns: columns, spacing: 10) {
                 if !exact && !typed.name.isEmpty {
                     // Whatever was typed, even if it's not in the catalog.
-                    ShopTile(name: typed.name, amount: typed.amount, style: .add) { add(trimmedSearch); search = "" }
+                    ShopTile(name: typed.name, amount: typed.amount, style: .add) {
+                        // "2 milk" already says how much; otherwise ask.
+                        if typed.amount.isEmpty { askingAmount = typed.name } else { add(trimmedSearch) }
+                        search = ""
+                    }
                 }
                 ForEach(matches) { match in
                     let onList = toBuy.contains { $0.name.caseInsensitiveCompare(match.name) == .orderedSame }
                     ShopTile(name: match.name, amount: typed.amount, style: onList ? .toBuy : .catalog) {
-                        add(match.name, amount: typed.amount)
+                        if typed.amount.isEmpty { askingAmount = match.name } else { add(match.name, amount: typed.amount) }
                         search = ""
                     }
                 }
@@ -314,6 +324,7 @@ struct ShoppingList: View {
         withAnimation(.snappy) {
             ShoppingActions.add(parsed.name, amount: amount ?? parsed.amount, existing: allItems, in: context)
         }
+        addedCount += 1
     }
 
     private func buy(_ item: ShoppingItem) {
@@ -490,7 +501,7 @@ struct ShoppingModeView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
-            .sensoryFeedback(.success, trigger: boughtCount)
+            .sensoryFeedback(.impact(weight: .heavy, intensity: 1), trigger: boughtCount)
         }
         .onAppear {
             tripIDs = Set(allItems.filter { !$0.done }.map(\.persistentModelID))
@@ -534,9 +545,13 @@ struct ShopTile: View {
                     .lineLimit(2)
                     .minimumScaleFactor(0.8)
                 if !amount.isEmpty {
+                    // How much to buy, as a small badge.
                     Text(amount)
-                        .font((large ? Font.subheadline : .caption2).weight(.bold))
-                        .opacity(0.85)
+                        .font((large ? Font.subheadline : .caption).weight(.bold).monospacedDigit())
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
+                        .background(style == .toBuy ? AnyShapeStyle(.white.opacity(0.25)) : AnyShapeStyle(.fill.secondary),
+                                    in: .capsule)
                 }
             }
             .foregroundStyle(style == .toBuy ? Color.white : Color.primary)
@@ -564,6 +579,8 @@ struct CategoryGrid: View {
     let category: GroceryCategory
     @Environment(\.modelContext) private var context
     @Query private var allItems: [ShoppingItem]
+    @State private var askingAmount: String?
+    @State private var addedCount = 0
 
     private let columns = [GridItem(.adaptive(minimum: 100), spacing: 10)]
 
@@ -573,16 +590,12 @@ struct CategoryGrid: View {
                 ForEach(category.items) { grocery in
                     let existing = allItems.first { $0.name.caseInsensitiveCompare(grocery.name) == .orderedSame }
                     let onList = existing.map { !$0.done } ?? false
-                    ShopTile(name: grocery.name, style: onList ? .toBuy : .catalog) {
-                        withAnimation(.snappy) {
-                            if let existing, onList {
-                                context.delete(existing)          // on the list → take it off
-                            } else if let existing {
-                                existing.done = false             // bought before → need it again
-                                existing.changedAt = .now
-                            } else {
-                                context.insert(ShoppingItem(name: grocery.name, aisle: category.name))
-                            }
+                    ShopTile(name: grocery.name, amount: onList ? existing?.amount ?? "" : "",
+                             style: onList ? .toBuy : .catalog) {
+                        if let existing, onList {
+                            withAnimation(.snappy) { context.delete(existing) }   // on the list → take it off
+                        } else {
+                            askingAmount = grocery.name                           // ask how much, then add
                         }
                     }
                     .accessibilityHint(onList ? "Removes it from the list" : "Adds it to the list")
@@ -591,8 +604,56 @@ struct CategoryGrid: View {
             .padding()
         }
         .background { LiquidBackground(color: Mode.shop.color) }
+        .sensoryFeedback(.impact(weight: .light), trigger: addedCount)
+        .amountPrompt(for: $askingAmount) { name, amount in
+            withAnimation(.snappy) { ShoppingActions.add(name, amount: amount, existing: allItems, in: context) }
+            addedCount += 1
+        }
         .navigationTitle("\(category.emoji) \(category.name)")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// "How much milk?" with the amounts people usually buy, plus your own amount or none.
+struct AmountPrompt: ViewModifier {
+    @Binding var food: String?
+    let onPick: (_ name: String, _ amount: String) -> Void
+    @State private var typingFor: String?
+    @State private var typed = ""
+
+    func body(content: Content) -> some View {
+        content
+            .confirmationDialog("How much \(food?.lowercased() ?? "")?",
+                                isPresented: Binding(get: { food != nil }, set: { if !$0 { food = nil } }),
+                                titleVisibility: .visible, presenting: food) { name in
+                ForEach(CommonAmounts.options(for: name), id: \.self) { amount in
+                    Button(amount) { onPick(name, amount) }
+                }
+                Button("Other amount…") {
+                    typed = ""
+                    typingFor = name
+                }
+                Button("Just add it") { onPick(name, "") }
+                Button("Cancel", role: .cancel) {}
+            }
+            .alert("How much \(typingFor?.lowercased() ?? "")?",
+                   isPresented: Binding(get: { typingFor != nil }, set: { if !$0 { typingFor = nil } })) {
+                TextField("e.g. 3 or 750 g", text: $typed)
+                Button("Add") {
+                    guard let name = typingFor else { return }
+                    let text = typed.trimmingCharacters(in: .whitespaces)
+                    // "3" becomes "3×", "750g" becomes "750 g", like when you type "3 apples".
+                    let parsed = GroceryInput.parse("\(text) \(name)").amount
+                    onPick(name, parsed.isEmpty ? text : parsed)
+                }
+                Button("Cancel", role: .cancel) {}
+            }
+    }
+}
+
+extension View {
+    func amountPrompt(for food: Binding<String?>, onPick: @escaping (_ name: String, _ amount: String) -> Void) -> some View {
+        modifier(AmountPrompt(food: food, onPick: onPick))
     }
 }
 

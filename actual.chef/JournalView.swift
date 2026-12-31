@@ -150,6 +150,7 @@ struct MealDetailView: View {
     @State private var pickedPhoto: PhotosPickerItem?
     @State private var isAddingRating = false
     @State private var isConfirmingDelete = false
+    @State private var isEditing = false
 
     var body: some View {
         Form {
@@ -224,6 +225,9 @@ struct MealDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
+                Button("Edit", systemImage: "pencil") { isEditing = true }
+            }
+            ToolbarItem(placement: .primaryAction) {
                 ShareLink(item: "I cooked \(meal.title) with Chef! How many stars out of 5 would you give it?") {
                     Label("Ask a friend", systemImage: "square.and.arrow.up")
                 }
@@ -233,12 +237,212 @@ struct MealDetailView: View {
             }
         }
         .sheet(isPresented: $isAddingRating) { AddRatingView(meal: meal) }
+        .sheet(isPresented: $isEditing) { EditMealView(meal: meal) }
         .task(id: pickedPhoto) {
             guard let pickedPhoto,
                   let data = try? await pickedPhoto.loadTransferable(type: Data.self) else { return }
             meal.photo = PhotoTools.downscaledJPEG(data)
         }
     }
+}
+
+/// Change everything about an entry: name, date, photo, rating, steps, what you noticed and friends' ratings.
+/// Works on a copy, so Cancel leaves the entry as it was.
+struct EditMealView: View {
+    let meal: Meal
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var context
+    @Query private var allRatings: [FriendRating]
+
+    private struct StepDraft: Identifiable { let id = UUID(); var step: PlanStep }
+    private struct NoteDraft: Identifiable { let id = UUID(); var note: SenseNote }
+    private struct RatingDraft: Identifiable {
+        let id = UUID()
+        var original: FriendRating?
+        var friend: String
+        var stars: Int
+        var comment: String
+        var date: Date
+    }
+
+    @State private var title: String
+    @State private var date: Date
+    @State private var photo: Data?
+    @State private var pickedPhoto: PhotosPickerItem?
+    @State private var stars: Int
+    @State private var feedback: String
+    @State private var steps: [StepDraft]
+    @State private var notes: [NoteDraft]
+    @State private var ratings: [RatingDraft]
+
+    init(meal: Meal) {
+        self.meal = meal
+        _title = State(initialValue: meal.title)
+        _date = State(initialValue: meal.date)
+        _photo = State(initialValue: meal.photo)
+        _stars = State(initialValue: meal.stars)
+        _feedback = State(initialValue: meal.feedback)
+        _steps = State(initialValue: meal.steps.map { StepDraft(step: $0) })
+        _notes = State(initialValue: meal.senseNotes.map { NoteDraft(note: $0) })
+        _ratings = State(initialValue: meal.ratings.sorted { $0.date < $1.date }.map {
+            RatingDraft(original: $0, friend: $0.friend, stars: $0.stars, comment: $0.comment, date: $0.date)
+        })
+    }
+
+    private var canSave: Bool { !title.trimmingCharacters(in: .whitespaces).isEmpty }
+    private var knownFriends: [String] { Set(allRatings.map(\.friend)).sorted() }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Meal") {
+                    TextField("What did you cook?", text: $title)
+                    DatePicker("Date", selection: $date, displayedComponents: [.date, .hourAndMinute])
+                }
+
+                Section("Photo") {
+                    if photo != nil {
+                        MealThumbnail(photo: photo)
+                            .frame(height: 160)
+                            .frame(maxWidth: .infinity)
+                            .clipShape(.rect(cornerRadius: 12))
+                            .listRowInsets(EdgeInsets())
+                    }
+                    PhotosPicker(selection: $pickedPhoto, matching: .images) {
+                        Label(photo == nil ? "Add photo" : "Change photo", systemImage: "photo")
+                    }
+                    if photo != nil {
+                        Button("Remove photo", systemImage: "trash", role: .destructive) { photo = nil }
+                    }
+                }
+
+                Section("How was it?") {
+                    StarPicker(stars: $stars)
+                    TextField("Notes for next time", text: $feedback, axis: .vertical)
+                        .lineLimit(2...6)
+                }
+
+                Section {
+                    ForEach($steps) { $draft in
+                        VStack(alignment: .leading, spacing: 8) {
+                            TextField("Step", text: $draft.step.text, axis: .vertical)
+                                .font(.body.weight(.semibold))
+                            Stepper(draft.step.minutes == 0 ? "No timer" : "Timer: \(draft.step.minutes) min",
+                                    value: $draft.step.minutes, in: 0...240)
+                                .font(.subheadline)
+                            TextField("Sense check (optional), e.g. Does it smell nutty?",
+                                      text: $draft.step.senseQuestion, axis: .vertical)
+                                .font(.subheadline)
+                        }
+                        .padding(.vertical, 4)
+                    }
+                    .onDelete { steps.remove(atOffsets: $0) }
+                    .onMove { steps.move(fromOffsets: $0, toOffset: $1) }
+                    Button("Add step", systemImage: "plus") { steps.append(StepDraft(step: PlanStep(text: ""))) }
+                } header: {
+                    Text("Steps")
+                } footer: {
+                    Text("Swipe left to delete a step. Touch and hold to move it.")
+                }
+
+                if !notes.isEmpty {
+                    Section("What you noticed") {
+                        ForEach($notes) { $draft in
+                            VStack(alignment: .leading, spacing: 4) {
+                                TextField("Question", text: $draft.note.question).font(.subheadline.bold())
+                                TextField("What you noticed", text: $draft.note.answer, axis: .vertical)
+                            }
+                        }
+                        .onDelete { notes.remove(atOffsets: $0) }
+                    }
+                }
+
+                Section {
+                    ForEach($ratings) { $draft in
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                TextField("Friend's name", text: $draft.friend)
+                                    .font(.body.weight(.semibold))
+                                    .textContentType(.name)
+                                if !knownFriends.isEmpty {
+                                    Menu("Pick", systemImage: "person.crop.circle") {
+                                        ForEach(knownFriends, id: \.self) { name in Button(name) { draft.friend = name } }
+                                    }
+                                    .labelStyle(.iconOnly)
+                                }
+                            }
+                            StarPicker(stars: $draft.stars)
+                            TextField("What did they say?", text: $draft.comment, axis: .vertical)
+                                .font(.subheadline)
+                            DatePicker("Rated on", selection: $draft.date, displayedComponents: .date)
+                                .font(.subheadline)
+                        }
+                        .padding(.vertical, 4)
+                    }
+                    .onDelete { ratings.remove(atOffsets: $0) }
+                    Button("Add a friend's rating", systemImage: "person.badge.plus") {
+                        ratings.append(RatingDraft(original: nil, friend: "", stars: 0, comment: "", date: .now))
+                    }
+                } header: {
+                    Text("Friends")
+                } footer: {
+                    Text("Swipe left to delete a rating.")
+                }
+            }
+            .navigationTitle("Edit entry")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", role: .cancel) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save", action: save).disabled(!canSave)
+                }
+            }
+            .task(id: pickedPhoto) {
+                guard let pickedPhoto,
+                      let data = try? await pickedPhoto.loadTransferable(type: Data.self) else { return }
+                photo = PhotoTools.downscaledJPEG(data)
+            }
+        }
+    }
+
+    private func save() {
+        meal.title = title.trimmingCharacters(in: .whitespaces)
+        meal.date = date
+        meal.photo = photo
+        meal.stars = stars
+        meal.feedback = feedback
+        meal.steps = steps.map(\.step).filter { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }
+        meal.senseNotes = notes.map(\.note).filter { !$0.answer.trimmingCharacters(in: .whitespaces).isEmpty }
+
+        // Ratings: deleted ones go, changed ones are updated, new ones are added.
+        let kept = Set(ratings.compactMap { $0.original?.persistentModelID })
+        for rating in meal.ratings where !kept.contains(rating.persistentModelID) { context.delete(rating) }
+        for draft in ratings {
+            let name = draft.friend.trimmingCharacters(in: .whitespaces)
+            guard !name.isEmpty else {
+                if let original = draft.original { context.delete(original) }
+                continue
+            }
+            let rating = draft.original ?? FriendRating(friend: name, stars: draft.stars, meal: meal)
+            if draft.original == nil { context.insert(rating) }
+            rating.friend = name
+            rating.stars = max(0, min(5, draft.stars))
+            rating.comment = draft.comment
+            rating.date = draft.date
+        }
+        dismiss()
+    }
+}
+
+#Preview("Edit entry") {
+    let container = try! ModelContainer(for: Meal.self, PantryItem.self, ShoppingItem.self,
+                                        configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+    SampleData.insert(into: container.mainContext)
+    let meal = try! container.mainContext.fetch(FetchDescriptor<Meal>()).first!
+    return EditMealView(meal: meal).modelContainer(container)
 }
 
 #Preview {

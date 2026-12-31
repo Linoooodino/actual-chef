@@ -5,6 +5,7 @@
 
 import SwiftUI
 import SwiftData
+import UserNotifications
 
 /// Cook tab: talk (or type) through what you're cooking, Chef turns it into steps, then cook step by step.
 struct CookView: View {
@@ -374,7 +375,8 @@ struct CookingSessionView: View {
     @AppStorage("coaching") private var coaching = "Hints"
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var index = 0
-    @State private var timerEnd: Date?
+    /// Running timers by step, so moving to another step doesn't cancel one.
+    @State private var timers: [Int: Date] = [:]
     @State private var answers: [Int: String] = [:]
     @State private var finished = false
     @State private var stars = 0
@@ -383,6 +385,7 @@ struct CookingSessionView: View {
     @State private var handsFree = false
 
     private var step: PlanStep { steps[index] }
+    private var timerEnd: Date? { timers[index] }
 
     var body: some View {
         NavigationStack {
@@ -410,13 +413,16 @@ struct CookingSessionView: View {
         }
         .tint(Mode.cook.color)
         .onChange(of: index, initial: true) {
-            timerEnd = nil
             if coaching != "Quiet" { Speaker.shared.say(step.text, voice: voice) }
             listener.reset(skipCurrentPhrase: true)
         }
         .onChange(of: listener.transcript) { handleVoice() }
         .onChange(of: finished) { if finished { Task { await stopHandsFree() } } }
-        .onDisappear { Task { await listener.stop() } }
+        .onDisappear {
+            Task { await listener.stop() }
+            // Leaving cooking stops all its timers and their alarms.
+            for step in timers.keys { CookTimerAlarm.cancel(step: step) }
+        }
     }
 
     // MARK: Hands-free
@@ -448,7 +454,7 @@ struct CookingSessionView: View {
         case .repeatStep:
             Speaker.shared.say(step.text, voice: voice)
         case .startTimer:
-            if step.minutes > 0 { timerEnd = .now.addingTimeInterval(Double(step.minutes) * 60) }
+            if step.minutes > 0, timerEnd == nil { startTimer() }
         }
     }
 
@@ -456,6 +462,7 @@ struct CookingSessionView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 if handsFree { handsFreeBanner }
+                otherTimers
                 ProgressView(value: Double(index + 1), total: Double(steps.count))
                 Text("Step \(index + 1) of \(steps.count)")
                     .font(.subheadline)
@@ -535,14 +542,49 @@ struct CookingSessionView: View {
                         .foregroundStyle(left == 0 ? Color.orange : Color.primary)
                 }
                 Spacer()
-                Button("Stop") { self.timerEnd = nil }
+                Button("Stop") { stopTimer(step: index) }
             } else {
-                Button("Start \(step.minutes) min timer", systemImage: "timer") {
-                    timerEnd = .now.addingTimeInterval(Double(step.minutes) * 60)
-                }
-                .buttonStyle(.glass)
+                Button("Start \(step.minutes) min timer", systemImage: "timer") { startTimer() }
+                    .buttonStyle(.glass)
             }
         }
+    }
+
+    /// Timers still running for other steps, so you can see them while you carry on.
+    @ViewBuilder private var otherTimers: some View {
+        let others = timers.filter { $0.key != index }.sorted { $0.value < $1.value }
+        if !others.isEmpty {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(others, id: \.key) { step, end in
+                        let left = max(0, Int(end.timeIntervalSince(context.date).rounded(.up)))
+                        HStack {
+                            Label(left == 0 ? "Step \(step + 1): time's up!"
+                                            : "Step \(step + 1): " + String(format: "%d:%02d", left / 60, left % 60),
+                                  systemImage: left == 0 ? "bell.fill" : "timer")
+                                .font(.subheadline.monospacedDigit().weight(.semibold))
+                                .foregroundStyle(left == 0 ? Color.orange : Color.primary)
+                            Spacer()
+                            Button("Stop") { stopTimer(step: step) }.font(.subheadline)
+                        }
+                    }
+                }
+                .padding(12)
+                .glassEffect(in: .rect(cornerRadius: 16))
+            }
+        }
+    }
+
+    private func startTimer() {
+        let end = Date.now.addingTimeInterval(Double(step.minutes) * 60)
+        timers[index] = end
+        let number = index, text = step.text, dish = title
+        Task { await CookTimerAlarm.schedule(step: number, text: text, title: dish, at: end) }
+    }
+
+    private func stopTimer(step: Int) {
+        timers[step] = nil
+        CookTimerAlarm.cancel(step: step)
     }
 
     private var answerBinding: Binding<String> {
@@ -659,4 +701,26 @@ struct MusicSection: View {
         PlanStep(text: "Add the tomatoes"),
     ])
     .modelContainer(for: Meal.self, inMemory: true)
+}
+
+/// Sound and notification when a cooking timer runs out, also when Chef is in the background.
+enum CookTimerAlarm {
+    private static func id(_ step: Int) -> String { "cook-timer-\(step)" }
+
+    static func schedule(step: Int, text: String, title: String, at end: Date) async {
+        let center = UNUserNotificationCenter.current()
+        guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Time's up: step \(step + 1)"
+        content.body = "\(title): \(text)"
+        content.sound = .default
+        content.interruptionLevel = .timeSensitive
+        content.userInfo = ["tab": Mode.cook.rawValue]
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, end.timeIntervalSinceNow), repeats: false)
+        try? await center.add(UNNotificationRequest(identifier: id(step), content: content, trigger: trigger))
+    }
+
+    static func cancel(step: Int) {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id(step)])
+    }
 }

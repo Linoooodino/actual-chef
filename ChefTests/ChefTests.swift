@@ -463,7 +463,7 @@ struct StartingScreenTests {
     }
 
     @Test func quoteStaysAtLeastTwoSeconds() {
-        #expect(SplashView.minimumReadTime >= 2)
+        #expect(SplashView.minimumReadTime >= 2.5)
         #expect(SplashView.quoteDelay == 1)
     }
 }
@@ -479,5 +479,23 @@ struct SupermarketSearchTests {
         #expect(!StoreLinks.looksLikeGroceryStore(name: "Wochenmarkt Hackescher Markt", isFoodMarket: true))
         #expect(StoreLinks.looksLikeGroceryStore(name: "Asia-Mekong Supermarket", isFoodMarket: true))
         #expect(StoreLinks.looksLikeGroceryStore(name: "Barbaros Market", isFoodMarket: true))   // "bar" only as a whole word
+    }
+}
+
+@Suite("Amounts to buy")
+struct CommonAmountsTests {
+    @Test func knownFoodsHaveTypicalAmounts() {
+        #expect(CommonAmounts.options(for: "Eggs") == ["6×", "10×", "12×"])
+        #expect(CommonAmounts.options(for: "milk").contains("1 l"))
+    }
+
+    @Test func unknownFoodsStillGetChoices() {
+        #expect(CommonAmounts.options(for: "Unicorn dust") == ["1×", "2×", "3×"])
+        #expect(!CommonAmounts.options(for: "Shrimp").isEmpty)
+    }
+
+    @Test func typedNumberBecomesPieces() {
+        #expect(GroceryInput.parse("3 Apples").amount == "3×")
+        #expect(GroceryInput.parse("750g Pasta").amount == "750 g")
     }
 }
