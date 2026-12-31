@@ -716,3 +716,33 @@ struct ReceiptTests {
         #expect(matched.map(\.name) == ["Bread"])
     }
 }
+
+@MainActor
+struct GenreTests {
+    @Test func firstTenGenresKeepTheirNames() {
+        for old in ["Pop", "Indie", "Hip-hop", "Jazz", "Soul", "Latin", "Electronic", "Classical", "Rock", "Afrobeats"] {
+            #expect(allGenres.contains(old), "\(old) must stay so saved picks still work")
+        }
+        #expect(Set(allGenres).count == allGenres.count, "no genre twice")
+    }
+
+    @Test func picksAreSavedCommaSeparatedInListOrder() {
+        var saved = GenrePicks.toggled("Jazz", in: "")
+        saved = GenrePicks.toggled("Pop", in: saved)
+        #expect(saved == "Pop,Jazz")
+        #expect(GenrePicks.toggled("Pop", in: saved) == "Jazz")
+        #expect(GenrePicks.toggled("Jazz", in: "Old genre,Jazz") == "Old genre")
+    }
+
+    @Test func searchFindsGenresAndGroups() {
+        #expect(GenrePicks.groups(matching: "salsa").map(\.genres) == [["Salsa"]])
+        #expect(GenrePicks.groups(matching: "latin").first?.genres.count == 8)
+        #expect(GenrePicks.groups(matching: "zzz").isEmpty)
+        #expect(GenrePicks.groups(matching: " ").count == genreGroups.count)
+    }
+
+    @Test func youTubeMusicSearchLink() throws {
+        let url = try #require(MusicPlatform.youTubeMusic.searchURL(for: "jazz & soul"))
+        #expect(url.absoluteString == "https://music.youtube.com/search?q=jazz%20%26%20soul")
+    }
+}

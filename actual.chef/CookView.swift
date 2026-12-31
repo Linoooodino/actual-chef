@@ -389,6 +389,9 @@ struct CookingSessionView: View {
 
     private var step: PlanStep { steps[index] }
     private var timerEnd: Date? { timers[index] }
+    @AppStorage("genres") private var genres = ""
+    /// Prep, Cook and Eat music from your genres.
+    private var musicPhases: [PlaylistPhase] { PlaylistPhase.fallback(genres: genres) }
 
     var body: some View {
         NavigationStack {
@@ -403,6 +406,9 @@ struct CookingSessionView: View {
                     Button("Close", systemImage: "xmark") { dismiss() }
                 }
                 if !finished {
+                    ToolbarItem(placement: .primaryAction) {
+                        MusicMenu(phases: musicPhases)
+                    }
                     ToolbarItem(placement: .primaryAction) {
                         Button(handsFree ? "Hands-free on" : "Hands-free off",
                                systemImage: handsFree ? "waveform.circle.fill" : "waveform.circle") {

@@ -13,7 +13,6 @@ import AVFoundation
 let allGadgets = ["Oven", "Hob", "Microwave", "Air fryer", "Blender", "Hand blender", "Food processor",
                   "Stand mixer", "Pan", "Cast-iron pan", "Wok", "Pot", "Pressure cooker", "Rice cooker",
                   "Toaster", "Grill", "Kitchen scale", "Thermometer", "Mortar", "Steamer"]
-let allGenres = ["Pop", "Indie", "Hip-hop", "Jazz", "Soul", "Latin", "Electronic", "Classical", "Rock", "Afrobeats"]
 let cookingLevels = ["Beginner", "Home cook", "Expert"]
 let coachingStyles = ["Quiet", "Hints", "Coach", "Teacher"]
 
@@ -118,16 +117,9 @@ struct CheckRow: View {
 struct MusicVoiceSections: View {
     @AppStorage("genres") private var genres = ""
     @AppStorage("voice") private var voice = "female"   // "female" or "male"
-    private var picked: Set<String> { Set(genres.split(separator: ",").map(String.init)) }
 
     var body: some View {
-        Section("Music you cook to") {
-            ForEach(allGenres, id: \.self) { genre in
-                CheckRow(title: genre, isOn: picked.contains(genre)) {
-                    genres = picked.symmetricDifference([genre]).sorted().joined(separator: ",")
-                }
-            }
-        }
+        GenrePicker(genres: $genres)
         Section("Chef's voice") {
             Picker("Voice", selection: $voice) {
                 Text("Female").tag("female")

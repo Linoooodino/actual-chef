@@ -455,6 +455,7 @@ struct ShoppingModeView: View {
     @AppStorage("boughtToPantry") private var boughtToPantry = true
     @AppStorage("storeOrder") private var savedStoreOrder = ""
     /// The items that were on the list when shopping started.
+    @AppStorage("genres") private var genres = ""
     @State private var tripIDs: Set<PersistentIdentifier> = []
     @State private var undos: [PersistentIdentifier: ShoppingActions.Undo] = [:]
     @State private var boughtCount = 0
@@ -507,6 +508,9 @@ struct ShoppingModeView: View {
             .navigationTitle("\(doneCount) of \(tripItems.count) in basket")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    MusicMenu(phases: [PlaylistPhase.shopping(genres: genres)])
+                }
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
             .sensoryFeedback(.impact(weight: .heavy, intensity: 1), trigger: boughtCount)

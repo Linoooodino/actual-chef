@@ -7,6 +7,7 @@
 
 import SwiftUI
 import UIKit
+import AVFoundation
 
 struct SplashView: View {
     /// Only the hat shows for this long, then the quote fades in.
@@ -22,6 +23,7 @@ struct SplashView: View {
     var showQuote = true
     @State private var appeared = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         ZStack {
@@ -33,11 +35,20 @@ struct SplashView: View {
 
             // Same size and exact screen centre as the launch-screen image (LaunchHat),
             // so the hat doesn't move when iOS hands over to the app.
-            Image("ChefHat")
+            Image("LaunchHat")                     // the chrome hat, light and dark versions
                 .resizable()
                 .frame(width: 150, height: 174)
-                .foregroundStyle(.primary)          // black in light mode, white in dark mode
-                .shadow(color: .primary.opacity(appeared ? 0.15 : 0), radius: 12, y: 6)
+                .overlay {
+                    // The moving chrome hat. Its hat is drawn at the same size and place as the still
+                    // one underneath, so the switch from the launch screen is seamless.
+                    if !reduceMotion, let video = ChromeVideo.url(dark: colorScheme == .dark) {
+                        LoopingVideo(url: video)
+                            .frame(width: 263, height: 263)
+                            .mask(RadialGradient(colors: [.black, .black, .clear], center: .center,
+                                                 startRadius: 0, endRadius: 131))
+                            .id(video)                      // restart when light/dark mode changes
+                    }
+                }
                 .accessibilityLabel("Chef")
                 .overlay(alignment: .bottom) {
                     quoteView
@@ -68,6 +79,45 @@ struct SplashView: View {
         .opacity(showQuote ? 1 : 0)
         .offset(y: showQuote || reduceMotion ? 0 : 12)
         .animation(.easeOut(duration: reduceMotion ? 0.2 : Self.fadeIn), value: showQuote)
+    }
+}
+
+/// The short chrome-hat videos in the app (SplashChrome-light.mp4 and SplashChrome-dark.mp4).
+enum ChromeVideo {
+    static func url(dark: Bool) -> URL? {
+        Bundle.main.url(forResource: dark ? "SplashChrome-dark" : "SplashChrome-light", withExtension: "mp4")
+    }
+}
+
+/// Plays a video silently on a loop, with no controls. The videos have no sound,
+/// so the music you're listening to keeps playing.
+struct LoopingVideo: UIViewRepresentable {
+    let url: URL
+
+    func makeUIView(context: Context) -> PlayerView {
+        let view = PlayerView()
+        let player = AVQueuePlayer()
+        player.isMuted = true
+        player.preventsDisplaySleepDuringVideoPlayback = false
+        view.looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: url))
+        view.playerLayer.player = player
+        view.playerLayer.videoGravity = .resizeAspect
+        view.isUserInteractionEnabled = false
+        player.play()
+        return view
+    }
+
+    func updateUIView(_ view: PlayerView, context: Context) {}
+
+    static func dismantleUIView(_ view: PlayerView, coordinator: ()) {
+        view.playerLayer.player?.pause()
+        view.looper = nil
+    }
+
+    final class PlayerView: UIView {
+        var looper: AVPlayerLooper?
+        override static var layerClass: AnyClass { AVPlayerLayer.self }
+        var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
     }
 }
 

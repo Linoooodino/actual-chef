@@ -81,9 +81,63 @@ enum PantryLogic {
 
 // MARK: - Music
 
+struct GenreGroup: Identifiable, Hashable {
+    let name: String
+    let genres: [String]
+    var id: String { name }
+}
+
+/// Every genre you can pick, in groups. The first ten names are from the first version; keep them exactly,
+/// because picks are saved by name.
+let genreGroups = [
+    GenreGroup(name: "Pop & indie", genres: ["Pop", "Indie", "Indie pop", "Alternative", "Singer-songwriter", "Dream pop"]),
+    GenreGroup(name: "Rock", genres: ["Rock", "Classic rock", "Punk", "Metal"]),
+    GenreGroup(name: "Soul & funk", genres: ["Soul", "Neo-soul", "R&B", "Funk", "Disco", "Gospel"]),
+    GenreGroup(name: "Hip-hop", genres: ["Hip-hop", "Old-school hip-hop", "German rap", "Lo-fi beats"]),
+    GenreGroup(name: "Jazz & blues", genres: ["Jazz", "Swing", "Jazz piano", "Bossa nova", "Blues"]),
+    GenreGroup(name: "Latin", genres: ["Latin", "Salsa", "Cuban son", "Cumbia", "Bachata", "Reggaeton", "Tango",
+                                       "Andean folk"]),
+    GenreGroup(name: "Electronic", genres: ["Electronic", "House", "Deep house", "Techno", "Synthwave", "Ambient",
+                                            "Chillout"]),
+    GenreGroup(name: "Africa & Caribbean", genres: ["Afrobeats", "Amapiano", "Highlife", "Reggae", "Dancehall"]),
+    GenreGroup(name: "Europe", genres: ["Italian classics", "French chanson", "German pop", "Schlager", "Flamenco"]),
+    GenreGroup(name: "Asia", genres: ["City pop", "K-pop", "J-pop", "Bollywood"]),
+    GenreGroup(name: "Classical & calm", genres: ["Classical", "Baroque", "Solo piano", "Film scores"]),
+    GenreGroup(name: "Country & folk", genres: ["Folk", "Country", "Americana"]),
+]
+
+let allGenres = genreGroups.flatMap(\.genres)
+
+/// Your picked genres, saved comma-separated under "genres".
+enum GenrePicks {
+    static func set(from saved: String) -> Set<String> {
+        Set(saved.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
+    }
+
+    /// Picks or unpicks one genre. Saved in list order, so the order never jumps around.
+    static func toggled(_ genre: String, in saved: String) -> String {
+        let picked = set(from: saved).symmetricDifference([genre])
+        let known = allGenres.filter(picked.contains)
+        let unknown = picked.subtracting(allGenres).sorted()      // keep anything from an older version
+        return (known + unknown).joined(separator: ",")
+    }
+
+    /// Groups with only the genres matching the search (or a whole group if its name matches).
+    static func groups(matching search: String) -> [GenreGroup] {
+        let text = search.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return genreGroups }
+        return genreGroups.compactMap { group in
+            if group.name.localizedStandardContains(text) { return group }
+            let found = group.genres.filter { $0.localizedStandardContains(text) }
+            return found.isEmpty ? nil : GenreGroup(name: group.name, genres: found)
+        }
+    }
+}
+
 enum MusicPlatform: String, CaseIterable, Identifiable {
     case spotify = "Spotify"
     case appleMusic = "Apple Music"
+    case youTubeMusic = "YouTube Music"
     var id: String { rawValue }
 
     /// Search link that opens the platform's app (or website) on that phrase.
@@ -95,6 +149,10 @@ enum MusicPlatform: String, CaseIterable, Identifiable {
         case .appleMusic:
             var parts = URLComponents(string: "https://music.apple.com/search")
             parts?.queryItems = [URLQueryItem(name: "term", value: query)]
+            return parts?.url
+        case .youTubeMusic:
+            var parts = URLComponents(string: "https://music.youtube.com/search")
+            parts?.queryItems = [URLQueryItem(name: "q", value: query)]
             return parts?.url
         }
     }
@@ -110,6 +168,12 @@ struct PlaylistPhase: Identifiable, Hashable {
         [PlaylistPhase(name: "Prep", symbol: "carrot", query: idea.prep),
          PlaylistPhase(name: "Cook", symbol: "flame", query: idea.cook),
          PlaylistPhase(name: "Eat", symbol: "fork.knife", query: idea.eat)]
+    }
+
+    /// Upbeat music for the supermarket, from your first genre.
+    static func shopping(genres: String) -> PlaylistPhase {
+        let first = genres.split(separator: ",").first.map(String.init) ?? "Feel good"
+        return PlaylistPhase(name: "Shopping", symbol: "cart", query: "\(first) upbeat")
     }
 
     /// Fallback without AI, built from the genres picked in onboarding (comma separated).
