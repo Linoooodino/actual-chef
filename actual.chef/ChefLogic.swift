@@ -690,3 +690,63 @@ extension PantryLogic {
         return "\(item.name), \(when)" + (isSoon(date) ? ", use soon" : "")
     }
 }
+
+// MARK: - Checking scans before adding
+
+/// One food a scan found, as shown in the review list before anything is saved.
+struct ScanCandidate: Identifiable, Equatable {
+    let id = UUID()
+    var name: String
+    var place: String
+    var bestBy: Date?
+    var bestByIsGuess: Bool
+    /// Whether it gets added. Things you already have start switched off.
+    var include: Bool
+    /// You already have food with this name at home.
+    var alreadyHave: Bool
+}
+
+enum ScanReview {
+    /// Turns what a scan found into review rows: cleaned names, one row per food,
+    /// cautious estimated dates, and food you already have marked and switched off.
+    static func candidates(from found: [(name: String, place: String)], existing: [PantryItem],
+                           now: Date = .now) -> [ScanCandidate] {
+        var seen = Set<String>()
+        return found.compactMap { food in
+            let name = clean(food.name)
+            guard !name.isEmpty, seen.insert(name.lowercased()).inserted else { return nil }
+            let place = PantryLogic.place(matching: food.place)
+            let have = PantryLogic.has(name, in: existing)
+            let date = PantryLogic.estimatedUseBy(for: name, place: place, from: now)
+            return ScanCandidate(name: name, place: place, bestBy: date, bestByIsGuess: date != nil,
+                                 include: !have, alreadyHave: have)
+        }
+    }
+
+    /// "  fresh BASIL " → "Fresh basil"; catalog names keep their usual spelling.
+    static func clean(_ name: String) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+        if let known = GroceryCatalog.allItems.first(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) {
+            return known.name
+        }
+        guard let first = trimmed.first else { return "" }
+        return first.uppercased() + trimmed.dropFirst().lowercased()
+    }
+
+    /// Saves the rows that are switched on, never twice and never something you already have.
+    @discardableResult
+    static func add(_ rows: [ScanCandidate], existing: [PantryItem], in context: ModelContext) -> Int {
+        var added = 0
+        var names = Set(existing.map { $0.name.lowercased() })
+        for row in rows where row.include {
+            let name = row.name.trimmingCharacters(in: .whitespaces)
+            guard !name.isEmpty, names.insert(name.lowercased()).inserted else { continue }
+            let item = PantryLogic.makeItem(name: name, place: row.place)
+            item.bestBy = row.bestBy
+            item.bestByIsGuess = row.bestBy != nil && row.bestByIsGuess
+            context.insert(item)
+            added += 1
+        }
+        return added
+    }
+}

@@ -557,3 +557,31 @@ struct AtHomeTests {
         #expect(list.first?.done == false)       // the bought one is back on the list
     }
 }
+
+@Suite("Checking scans")
+@MainActor
+struct ScanReviewTests {
+    @Test func duplicatesAreMergedAndKnownFoodIsMarked() {
+        let rows = ScanReview.candidates(from: [("milk", "fridge"), ("MILK ", "Fridge"), ("eggs", "Fridge"), ("  ", "Shelf")],
+                                         existing: [PantryItem(name: "Eggs")])
+        #expect(rows.map(\.name) == ["Milk", "Eggs"])
+        #expect(rows[0].include && !rows[0].alreadyHave)
+        #expect(!rows[1].include && rows[1].alreadyHave)       // already have eggs: off by default
+        #expect(rows[0].bestByIsGuess)
+    }
+
+    @Test func addingNeverMakesDuplicates() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let eggs = PantryItem(name: "Eggs")
+        context.insert(eggs)
+        var rows = ScanReview.candidates(from: [("Milk", "Fridge"), ("Eggs", "Fridge")], existing: [eggs])
+        rows[1].include = true                                  // even if switched back on
+        rows.append(rows[0])                                    // and listed twice
+        let added = ScanReview.add(rows, existing: [eggs], in: context)
+        try context.save()
+        #expect(added == 1)
+        let names = try context.fetch(FetchDescriptor<PantryItem>()).map(\.name).sorted()
+        #expect(names == ["Eggs", "Milk"])
+    }
+}

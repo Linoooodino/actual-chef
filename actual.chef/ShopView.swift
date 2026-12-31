@@ -48,6 +48,8 @@ struct PantryList: View {
     @State private var scanPhoto: Data?
     @State private var isScanning = false
     @State private var scanMessage: String?
+    /// What the last scan found, waiting for you to check it.
+    @State private var review: [ScanCandidate]?
 
     private let columns = [GridItem(.adaptive(minimum: 100), spacing: 10)]
     private var inPlace: [PantryItem] { PantryLogic.sorted(items.filter { $0.place == place }, by: sort) }
@@ -97,6 +99,12 @@ struct PantryList: View {
             .padding()
         }
         .sensoryFeedback(.impact(weight: .light), trigger: addedToList)
+        .sheet(isPresented: Binding(get: { review != nil }, set: { if !$0 { review = nil } })) {
+            ScanReviewView(rows: review ?? []) { rows in
+                let added = ScanReview.add(rows, existing: items, in: context)
+                scanMessage = added == 0 ? "Nothing new added." : "Added \(added) item\(added == 1 ? "" : "s")."
+            }
+        }
         .sheet(item: $editing) { item in
             PantryEditView(item: item, onRunningLow: { runningLow(item) })
         }
@@ -170,7 +178,7 @@ struct PantryList: View {
         scanMessage = "\(item.name) is on your shopping list."
     }
 
-    /// Ask the on-device model what food is in the photo and add anything new.
+    /// Ask the on-device model what food is in the photo, then let you check it before anything is added.
     private func scan() async {
         guard let scanPhoto else { return }
         isScanning = true
@@ -182,11 +190,8 @@ struct PantryList: View {
                 return
             }
             let found = try await ChefAI.foods(in: image)
-            let new = PantryLogic.newFoods(found, existing: items.map(\.name))
-            for food in new {
-                context.insert(PantryLogic.makeItem(name: food.name.capitalized, place: PantryLogic.place(matching: food.place)))
-            }
-            scanMessage = new.isEmpty ? "No new food found." : "Added \(new.count) item\(new.count == 1 ? "" : "s")."
+            let rows = ScanReview.candidates(from: found.map { ($0.name, $0.place) }, existing: items)
+            if rows.isEmpty { scanMessage = "Chef didn't find any food in that photo." } else { review = rows }
         } catch {
             print("ChefAI.foods failed:", error)
             scanMessage = "Chef couldn't read that photo. Try another one, or add food by hand."
