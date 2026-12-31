@@ -705,14 +705,24 @@ extension PantryLogic {
     }
 
     /// A new pantry item with a matching emoji and, if we can, a cautious estimated date.
-    static func makeItem(name: String, place: String, now: Date = .now) -> PantryItem {
+    static func makeItem(name: String, place: String, amount: String = "", now: Date = .now) -> PantryItem {
         let emoji = GroceryCatalog.emoji(for: name)
         let item = PantryItem(name: name, icon: emoji == "🛒" ? icon(for: place) : emoji, place: place)
+        item.amount = amount
         if let date = estimatedUseBy(for: name, place: place, from: now) {
             item.bestBy = date
             item.bestByIsGuess = true
         }
         return item
+    }
+
+    /// Where food you add at home goes: known food goes where it's usually kept (milk → Fridge,
+    /// pasta → Pantry), unknown food stays where you are. Everything added on the Freezer tab stays frozen.
+    static func place(forNew name: String, chosen: String) -> String {
+        guard chosen != "Freezer" else { return chosen }
+        let category = GroceryCatalog.category(for: name)
+        guard category != GroceryCatalog.other, category != "Household" else { return chosen }
+        return GroceryCatalog.pantryPlace(for: category)
     }
 
     enum Sort: String, CaseIterable { case useFirst = "Use first", name = "A to Z" }
@@ -748,10 +758,11 @@ extension PantryLogic {
     }
 
     static func accessibilityText(_ item: PantryItem) -> String {
-        guard let date = item.bestBy else { return item.name }
+        let name = item.amount.isEmpty ? item.name : "\(item.amount) \(item.name)"
+        guard let date = item.bestBy else { return name }
         let day = date.formatted(.dateTime.day().month(.wide))
         let when = item.bestByIsGuess ? "estimated use by \(day)" : "use by \(day)"
-        return "\(item.name), \(when)" + (isSoon(date) ? ", use soon" : "")
+        return "\(name), \(when)" + (isSoon(date) ? ", use soon" : "")
     }
 }
 

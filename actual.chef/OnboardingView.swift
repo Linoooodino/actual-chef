@@ -131,9 +131,14 @@ struct MusicVoiceSections: View {
     }
 }
 
-@MainActor final class Speaker {
+@MainActor final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
     static let shared = Speaker()
     private let synthesizer = AVSpeechSynthesizer()
+
+    override init() {
+        super.init()
+        synthesizer.delegate = self
+    }
 
     /// True while Chef is talking, so hands-free mode doesn't hear its own voice as a command.
     var isSpeaking: Bool { synthesizer.isSpeaking }
@@ -146,14 +151,39 @@ struct MusicVoiceSections: View {
         guard ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] != "1" else { return }
         let utterance = AVSpeechUtterance(string: text)
         if !voice.isEmpty {
-            if voiceCache[voice] == nil {
-                let gender: AVSpeechSynthesisVoiceGender = voice == "male" ? .male : .female
-                voiceCache[voice] = AVSpeechSynthesisVoice.speechVoices()
-                    .first { $0.language.hasPrefix("en") && $0.gender == gender }
-            }
+            if voiceCache[voice] == nil { voiceCache[voice] = Self.bestVoice(male: voice == "male") }
             utterance.voice = voiceCache[voice] ?? nil
         }
+        startAudio()
         synthesizer.stopSpeaking(at: .immediate)
         synthesizer.speak(utterance)
+    }
+
+    /// The best-sounding English voice of that gender on this iPhone, in your English (UK, US…) if there is one.
+    private static func bestVoice(male: Bool) -> AVSpeechSynthesisVoice? {
+        let gender: AVSpeechSynthesisVoiceGender = male ? .male : .female
+        let english = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("en") && $0.gender == gender }
+        let local = english.filter { $0.language == AVSpeechSynthesisVoice.currentLanguageCode() }
+        return (local.isEmpty ? english : local).max { $0.quality.rawValue < $1.quality.rawValue }
+    }
+
+    /// Without this, iOS treats Chef's voice like a game sound and mutes it when the phone is on silent.
+    /// Your music gets quieter while Chef talks, then comes back.
+    private func startAudio() {
+        let session = AVAudioSession.sharedInstance()
+        // While hands-free is listening, the microphone setup already plays sound: leave it alone.
+        guard session.category != .playAndRecord else { return }
+        try? session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+        try? session.setActive(true)
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        Task { @MainActor in self.stopAudio() }
+    }
+
+    private func stopAudio() {
+        let session = AVAudioSession.sharedInstance()
+        guard !synthesizer.isSpeaking, session.category == .playback else { return }
+        try? session.setActive(false, options: .notifyOthersOnDeactivation)   // your music gets loud again
     }
 }

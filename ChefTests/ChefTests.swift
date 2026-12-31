@@ -746,3 +746,26 @@ struct GenreTests {
         #expect(url.absoluteString == "https://music.youtube.com/search?q=jazz%20%26%20soul")
     }
 }
+
+@MainActor
+struct AtHomeAddingTests {
+    @Test func knownFoodGoesWhereItIsUsuallyKept() {
+        #expect(PantryLogic.place(forNew: "Milk", chosen: "Shelf") == "Fridge")
+        #expect(PantryLogic.place(forNew: "Pasta", chosen: "Fridge") == "Shelf")
+    }
+
+    @Test func unknownFoodStaysWhereYouAre() {
+        #expect(PantryLogic.place(forNew: "Grandma's jam", chosen: "Shelf") == "Shelf")
+    }
+
+    @Test func freezerTabKeepsEverythingFrozen() {
+        #expect(PantryLogic.place(forNew: "Milk", chosen: "Freezer") == "Freezer")
+    }
+
+    @Test func amountIsKeptAndBoughtAmountMovesHome() {
+        let item = PantryLogic.makeItem(name: "Milk", place: "Fridge", amount: "2×")
+        #expect(item.amount == "2×")
+        #expect(item.icon == GroceryCatalog.emoji(for: "Milk"))
+        #expect(PantryLogic.accessibilityText(item).hasPrefix("2× Milk"))
+    }
+}

@@ -41,6 +41,8 @@ struct PantryList: View {
     @AppStorage("pantrySort") private var sort = PantryLogic.Sort.useFirst
     @State private var newName = ""
     @State private var editing: PantryItem?
+    /// The food waiting for "How much?".
+    @State private var askingAmount: String?
     @State private var addedToList = 0
     @State private var scanItem: PhotosPickerItem?
     @State private var isShowingCamera = false
@@ -129,6 +131,7 @@ struct PantryList: View {
         } message: {
             Text(tickOff.map(\.name).joined(separator: ", "))
         }
+        .amountPrompt(for: $askingAmount, color: Mode.shop.color) { name, amount in add(name, amount: amount) }
         .sheet(item: $editing) { item in
             PantryEditView(item: item, onRunningLow: { runningLow(item) })
         }
@@ -168,13 +171,16 @@ struct PantryList: View {
     private var addCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                TextField("Add to \(PantryLogic.displayName(for: place).lowercased())", text: $newName)
-                    .onSubmit(add)
+                TextField("Add food, e.g. 2 milk", text: $newName)
+                    .onSubmit(addTyped)
                     .submitLabel(.done)
-                Button("Add", systemImage: "plus.circle.fill", action: add)
+                Button("Add", systemImage: "plus.circle.fill", action: addTyped)
                     .labelStyle(.iconOnly)
                     .font(.title2)
                     .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            if !newName.trimmingCharacters(in: .whitespaces).isEmpty {
+                suggestionTiles
             }
             scanRow
             if let scanMessage {
@@ -216,11 +222,47 @@ struct PantryList: View {
         Button("From library", systemImage: "photo.on.rectangle") { scanKind = kind; isShowingLibrary = true }
     }
 
-    private func add() {
-        let name = newName.trimmingCharacters(in: .whitespaces)
-        guard !name.isEmpty else { return }
-        context.insert(PantryLogic.makeItem(name: name, place: place))
+    /// Food from the catalog that matches what you're typing, as tiles. Tap one to say how much.
+    private var suggestionTiles: some View {
+        let typed = GroceryInput.parse(newName.trimmingCharacters(in: .whitespaces))
+        let matches = GroceryCatalog.search(typed.name, limit: 6)
+        let exact = matches.contains { $0.name.caseInsensitiveCompare(typed.name) == .orderedSame }
+        return LazyVGrid(columns: columns, spacing: 10) {
+            if !exact && !typed.name.isEmpty {
+                ShopTile(name: typed.name, amount: typed.amount, style: .add) { pick(typed.name, amount: typed.amount) }
+            }
+            ForEach(matches) { match in
+                ShopTile(name: match.name, amount: typed.amount, style: .catalog) {
+                    pick(match.name, amount: typed.amount)
+                }
+            }
+        }
+    }
+
+    /// "2 milk" already says how much, so it's added straight away; otherwise Chef asks.
+    private func pick(_ name: String, amount: String) {
+        if amount.isEmpty { askingAmount = name } else { add(name, amount: amount) }
+    }
+
+    /// Return key: use the catalog's name when it matches exactly ("milk" → "Milk").
+    private func addTyped() {
+        let typed = GroceryInput.parse(newName.trimmingCharacters(in: .whitespaces))
+        guard !typed.name.isEmpty else { return }
+        let known = GroceryCatalog.search(typed.name).first { $0.name.caseInsensitiveCompare(typed.name) == .orderedSame }
+        pick(known?.name ?? typed.name, amount: typed.amount)
+    }
+
+    /// Puts the food where it's usually kept and shows that place, so you see it arrive.
+    private func add(_ name: String, amount: String) {
+        let target = PantryLogic.place(forNew: name, chosen: place)
+        withAnimation(.snappy) {
+            context.insert(PantryLogic.makeItem(name: name, place: target, amount: amount))
+            place = target
+        }
         newName = ""
+        let what = amount.isEmpty ? name : "\(amount) \(name)"
+        scanMessage = "\(what) went in the \(PantryLogic.displayName(for: target).lowercased())."
+        addedToList += 1
     }
 
     /// Puts it on the shopping list, or brings back the bought one, never twice.
@@ -290,6 +332,13 @@ struct PantryTile: View {
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                     .minimumScaleFactor(0.8)
+                if !item.amount.isEmpty {
+                    Text(item.amount)
+                        .font(.caption.weight(.bold).monospacedDigit())
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
+                        .background(.fill.secondary, in: .capsule)
+                }
                 if let bestBy = item.bestBy {
                     let soon = PantryLogic.isSoon(bestBy)
                     Label(PantryLogic.dateText(bestBy, guess: item.bestByIsGuess),
@@ -344,6 +393,7 @@ struct PantryEditView: View {
             Form {
                 Section {
                     TextField("Name", text: $item.name)
+                    TextField("How much, e.g. 2× or 500 g", text: $item.amount)
                     Picker("Place", selection: $item.place) {
                         ForEach(pantryPlaces, id: \.self) { Text(PantryLogic.displayName(for: $0)) }
                     }

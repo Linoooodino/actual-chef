@@ -192,6 +192,7 @@ struct ShoppingList: View {
                                 if emoji == "🛒" { Label(name, systemImage: "plus") } else { Text("\(emoji) \(name)") }
                             }
                             .buttonStyle(.glass)
+                            .modifier(AmountZoomSource(id: name))
                             .accessibilityLabel("Add \(name)")
                         }
                     }
@@ -394,7 +395,7 @@ enum ShoppingActions {
         }
         let place = GroceryCatalog.pantryPlace(for: section)
         // Gets a cautious estimated use-by date (marked "~"), which you can change at home.
-        let pantryItem = PantryLogic.makeItem(name: item.name, place: place)
+        let pantryItem = PantryLogic.makeItem(name: item.name, place: place, amount: item.amount)
         context.insert(pantryItem)
         return Undo(item: item, pantryItem: pantryItem)
     }
@@ -576,6 +577,7 @@ struct ShopTile: View {
             .contentShape(.rect(cornerRadius: 18))
         }
         .buttonStyle(.plain)
+        .modifier(AmountZoomSource(id: name))
         .accessibilityLabel(accessibilityText)
         .accessibilityAddTraits(style == .toBuy ? .isSelected : [])
     }
@@ -632,49 +634,6 @@ struct CategoryGrid: View {
         }
         .navigationTitle("\(category.emoji) \(category.name)")
         .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
-/// "How much milk?" with the amounts people usually buy, plus your own amount or none.
-struct AmountPrompt: ViewModifier {
-    @Binding var food: String?
-    let onPick: (_ name: String, _ amount: String) -> Void
-    @State private var typingFor: String?
-    @State private var typed = ""
-
-    func body(content: Content) -> some View {
-        content
-            .confirmationDialog("How much \(food?.lowercased() ?? "")?",
-                                isPresented: Binding(get: { food != nil }, set: { if !$0 { food = nil } }),
-                                titleVisibility: .visible, presenting: food) { name in
-                ForEach(CommonAmounts.options(for: name), id: \.self) { amount in
-                    Button(amount) { onPick(name, amount) }
-                }
-                Button("Other amount…") {
-                    typed = ""
-                    typingFor = name
-                }
-                Button("Just add it") { onPick(name, "") }
-                Button("Cancel", role: .cancel) {}
-            }
-            .alert("How much \(typingFor?.lowercased() ?? "")?",
-                   isPresented: Binding(get: { typingFor != nil }, set: { if !$0 { typingFor = nil } })) {
-                TextField("e.g. 3 or 750 g", text: $typed)
-                Button("Add") {
-                    guard let name = typingFor else { return }
-                    let text = typed.trimmingCharacters(in: .whitespaces)
-                    // "3" becomes "3×", "750g" becomes "750 g", like when you type "3 apples".
-                    let parsed = GroceryInput.parse("\(text) \(name)").amount
-                    onPick(name, parsed.isEmpty ? text : parsed)
-                }
-                Button("Cancel", role: .cancel) {}
-            }
-    }
-}
-
-extension View {
-    func amountPrompt(for food: Binding<String?>, onPick: @escaping (_ name: String, _ amount: String) -> Void) -> some View {
-        modifier(AmountPrompt(food: food, onPick: onPick))
     }
 }
 

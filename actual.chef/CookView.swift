@@ -101,7 +101,7 @@ struct CookView: View {
 
     private var header: some View {
         VStack(spacing: 6) {
-            Text(firstName.isEmpty ? "What are we cooking?" : "What are we cooking, \(firstName)?")
+            Text(firstName.isEmpty ? "What are we cooking, Chef?" : "What are we cooking, Chef \(firstName)?")
                 .font(.largeTitle.bold())
                 .fontDesign(.rounded)
             Text(listener.isListening
