@@ -12,5 +12,6 @@ import SwiftUI
 struct ChefWidgetBundle: WidgetBundle {
     var body: some Widget {
         ChefWidget()
+        CookTimerLiveActivity()
     }
 }

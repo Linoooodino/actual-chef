@@ -6,6 +6,7 @@
 import SwiftUI
 import SwiftData
 import UserNotifications
+import AlarmKit
 
 /// Cook tab: talk (or type) through what you're cooking, Chef turns it into steps, then cook step by step.
 struct CookView: View {
@@ -377,6 +378,8 @@ struct CookingSessionView: View {
     @State private var index = 0
     /// Running timers by step, so moving to another step doesn't cancel one.
     @State private var timers: [Int: Date] = [:]
+    /// The iPhone timer behind each step's timer, so Stop also stops it there.
+    @State private var timerHandles: [Int: CookTimerAlarm.Handle] = [:]
     @State private var answers: [Int: String] = [:]
     @State private var finished = false
     @State private var stars = 0
@@ -417,11 +420,12 @@ struct CookingSessionView: View {
             listener.reset(skipCurrentPhrase: true)
         }
         .onChange(of: listener.transcript) { handleVoice() }
+        .task { await followSystemTimers() }
         .onChange(of: finished) { if finished { Task { await stopHandsFree() } } }
         .onDisappear {
             Task { await listener.stop() }
             // Leaving cooking stops all its timers and their alarms.
-            for step in timers.keys { CookTimerAlarm.cancel(step: step) }
+            for handle in timerHandles.values { CookTimerAlarm.cancel(handle) }
         }
     }
 
@@ -576,15 +580,33 @@ struct CookingSessionView: View {
     }
 
     private func startTimer() {
-        let end = Date.now.addingTimeInterval(Double(step.minutes) * 60)
-        timers[index] = end
-        let number = index, text = step.text, dish = title
-        Task { await CookTimerAlarm.schedule(step: number, text: text, title: dish, at: end) }
+        let minutes = step.minutes
+        timers[index] = Date.now.addingTimeInterval(Double(minutes) * 60)
+        let metadata = CookTimerMetadata(step: index + 1, task: step.text, dish: title)
+        let number = index
+        Task {
+            let handle = await CookTimerAlarm.start(metadata, seconds: Double(minutes) * 60)
+            // Stopped again while we were asking the system? Then don't keep it running.
+            if timers[number] == nil { CookTimerAlarm.cancel(handle) } else { timerHandles[number] = handle }
+        }
     }
 
     private func stopTimer(step: Int) {
         timers[step] = nil
-        CookTimerAlarm.cancel(step: step)
+        if let handle = timerHandles.removeValue(forKey: step) { CookTimerAlarm.cancel(handle) }
+    }
+
+    /// When a timer is stopped on the Lock Screen or in the Dynamic Island, stop it here too.
+    private func followSystemTimers() async {
+        for await alarms in AlarmManager.shared.alarmUpdates {
+            let running = Set(alarms.map(\.id))
+            for (step, handle) in timerHandles {
+                if case .system(let id) = handle, !running.contains(id) {
+                    timers[step] = nil
+                    timerHandles[step] = nil
+                }
+            }
+        }
     }
 
     private var answerBinding: Binding<String> {
@@ -703,24 +725,62 @@ struct MusicSection: View {
     .modelContainer(for: Meal.self, inMemory: true)
 }
 
-/// Sound and notification when a cooking timer runs out, also when Chef is in the background.
+/// Runs cooking timers on the iPhone's own timer (AlarmKit): it counts down on the Lock Screen and in the
+/// Dynamic Island under the step's name, and rings even in silent mode. If Chef isn't allowed to set
+/// timers, a normal notification with sound is used instead.
 enum CookTimerAlarm {
-    private static func id(_ step: Int) -> String { "cook-timer-\(step)" }
-
-    static func schedule(step: Int, text: String, title: String, at end: Date) async {
-        let center = UNUserNotificationCenter.current()
-        guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
-        let content = UNMutableNotificationContent()
-        content.title = "Time's up: step \(step + 1)"
-        content.body = "\(title): \(text)"
-        content.sound = .default
-        content.interruptionLevel = .timeSensitive
-        content.userInfo = ["tab": Mode.cook.rawValue]
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, end.timeIntervalSinceNow), repeats: false)
-        try? await center.add(UNNotificationRequest(identifier: id(step), content: content, trigger: trigger))
+    enum Handle: Equatable {
+        case system(UUID)
+        case notification(String)
     }
 
-    static func cancel(step: Int) {
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id(step)])
+    static func start(_ metadata: CookTimerMetadata, seconds: TimeInterval) async -> Handle {
+        if let id = await startSystemTimer(metadata, seconds: seconds) { return .system(id) }
+        return await startNotification(metadata, seconds: seconds)
+    }
+
+    static func cancel(_ handle: Handle) {
+        switch handle {
+        case .system(let id): try? AlarmManager.shared.cancel(id: id)
+        case .notification(let id):
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id])
+        }
+    }
+
+    private static func startSystemTimer(_ metadata: CookTimerMetadata, seconds: TimeInterval) async -> UUID? {
+        let manager = AlarmManager.shared
+        do {
+            // Asks "Allow Chef to set alarms and timers?" the first time.
+            if manager.authorizationState != .authorized {
+                guard try await manager.requestAuthorization() == .authorized else { return nil }
+            }
+            let presentation = AlarmPresentation(
+                alert: AlarmPresentation.Alert(title: "\(metadata.label)"),
+                countdown: AlarmPresentation.Countdown(title: "\(metadata.label)"),
+                paused: AlarmPresentation.Paused(
+                    title: "\(metadata.label)",
+                    resumeButton: AlarmButton(text: "Resume", textColor: .white, systemImageName: "play.fill")))
+            let attributes = AlarmAttributes(presentation: presentation, metadata: metadata, tintColor: Mode.cook.color)
+            let id = UUID()
+            _ = try await manager.schedule(id: id, configuration: .timer(duration: seconds, attributes: attributes))
+            return id
+        } catch {
+            print("AlarmKit timer failed:", error)
+            return nil
+        }
+    }
+
+    private static func startNotification(_ metadata: CookTimerMetadata, seconds: TimeInterval) async -> Handle {
+        let id = "cook-timer-\(UUID().uuidString)"
+        let center = UNUserNotificationCenter.current()
+        guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return .notification(id) }
+        let content = UNMutableNotificationContent()
+        content.title = "Time's up: \(metadata.label)"
+        content.body = metadata.dish
+        content.sound = .default
+        content.userInfo = ["tab": Mode.cook.rawValue]
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, seconds), repeats: false)
+        try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+        return .notification(id)
     }
 }

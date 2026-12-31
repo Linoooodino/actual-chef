@@ -16,6 +16,7 @@
     { "path": "MyApp-Info.plist" },
     { "kind": "folder", "path": "actual.chef", "target-membership": [ "MyApp" ] },
     { "kind": "folder", "path": "ChefTests", "target-membership": [ "ChefTests" ] },
+    { "kind": "folder", "path": "Shared", "target-membership": [ "ChefWidgetExtension", "MyApp" ] },
     {
       "kind": "folder",
       "path": "ChefWidget",
