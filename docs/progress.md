@@ -1,5 +1,11 @@
 # Progress (newest first)
 
+## Session, 31 December 2026 (before midnight)
+- Done: paint stage 3. Settings, Onboarding and every sheet and form (add/edit meal, plan, pantry item, rating, friend, store layout, offers, scan review, store) sit on their tab's painted wall with cream cards (PaintCardFill) instead of white or grey. New `paintedList(_:)` helper in Theme.swift. Widget green follows light/dark (#323E20 light, #D6E2B9 dark, because #323E20 is unreadable on a dark widget). Splash and yellow "on offer" tag unchanged. 115 tests pass.
+- Broken or open: typed-field placeholders are faint on paint in dark mode. Cook wall looks wrong on the phone (dark mode) — next.
+- Works on the phone: not checked yet (light, dark, larger text).
+- Next: fix Cook wall, swipe between tabs.
+
 ## Session, 31 December 2026 (late night)
 - Done: paint stages 1 and 2. Paint colour sets and textures in Assets.xcassets. Each tab has its wall (PaintedWall: matte colour, limewash, grain; the moving blobs are gone) and its accent: Cook ochre, Shop sage, Journal teal, Friends plum. App accent = Cook. Text on accents uses OnAccent (Chef pill letter, genre chips, to-buy tiles, How much? card, filled buttons, mic button, my chat bubbles, friend initials). Stars use PaintStar; use-soon, errors and finished timers use PaintWarn; secondary text uses PaintInkSecondary. The fixed shop green is gone. 115 tests pass.
 - Works on the phone: not checked yet.

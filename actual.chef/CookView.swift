@@ -625,16 +625,19 @@ struct CookingSessionView: View {
 
     private var finishForm: some View {
         Form {
-            Section("How did it turn out?") {
-                StarPicker(stars: $stars)
-                TextField("Notes for next time", text: $feedback, axis: .vertical)
-                    .lineLimit(2...5)
+            Group {
+                Section("How did it turn out?") {
+                    StarPicker(stars: $stars)
+                    TextField("Notes for next time", text: $feedback, axis: .vertical)
+                        .lineLimit(2...5)
+                }
+                Section {
+                    Button("Save to Journal", systemImage: "book", action: save)
+                }
             }
-            Section {
-                Button("Save to Journal", systemImage: "book", action: save)
-            }
+            .listRowBackground(Color.paintCard)
         }
-        .scrollContentBackground(.hidden)
+        .scrollContentBackground(.hidden)       // the cooking screen's wall shows through
     }
 
     private func save() {

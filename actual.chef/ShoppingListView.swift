@@ -416,19 +416,23 @@ struct StoreLayoutView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    ForEach(order, id: \.self) { name in
-                        let emoji = GroceryCatalog.categories.first { $0.name == name }?.emoji ?? ""
-                        Text("\(emoji)  \(name)")
+                Group {
+                    Section {
+                        ForEach(order, id: \.self) { name in
+                            let emoji = GroceryCatalog.categories.first { $0.name == name }?.emoji ?? ""
+                            Text("\(emoji)  \(name)")
+                        }
+                        .onMove { order.move(fromOffsets: $0, toOffset: $1) }
+                    } footer: {
+                        Text("Drag the aisles into the order you pass them in your shop. Your list is sorted the same way.")
                     }
-                    .onMove { order.move(fromOffsets: $0, toOffset: $1) }
-                } footer: {
-                    Text("Drag the aisles into the order you pass them in your shop. Your list is sorted the same way.")
+                    Section {
+                        Button("Reset to default") { order = GroceryCatalog.categories.map(\.name) }
+                    }
                 }
-                Section {
-                    Button("Reset to default") { order = GroceryCatalog.categories.map(\.name) }
-                }
+                .listRowBackground(Color.paintCard)
             }
+            .paintedList(.shop)
             .environment(\.editMode, .constant(.active))
             .navigationTitle("Store layout")
             .navigationBarTitleDisplayMode(.inline)

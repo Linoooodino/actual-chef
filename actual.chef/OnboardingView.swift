@@ -29,40 +29,44 @@ struct OnboardingView: View {
     var body: some View {
         NavigationStack {
             Form {
-                switch step {
-                case 1:
-                    Section {
-                        TextField("Your name", text: $name)
-                            .textContentType(.givenName)
-                            .submitLabel(.next)
-                            .onSubmit { if canContinue { step += 1 } }
-                    } header: {
-                        Text("Hi! What should I call you?")
-                    } footer: {
-                        Text("Chef needs a name to greet you.")
-                    }
-                case 2:
-                    Section("Your kitchen") {
-                        TextField("Kitchen name", text: $kitchenName)
-                        Picker("Cooking level", selection: $level) {
-                            ForEach(cookingLevels, id: \.self) { Text($0) }
+                Group {
+                    switch step {
+                    case 1:
+                        Section {
+                            TextField("Your name", text: $name)
+                                .textContentType(.givenName)
+                                .submitLabel(.next)
+                                .onSubmit { if canContinue { step += 1 } }
+                        } header: {
+                            Text("Hi! What should I call you?")
+                        } footer: {
+                            Text("Chef needs a name to greet you.")
                         }
-                        Picker("Coaching", selection: $coaching) {
-                            ForEach(coachingStyles, id: \.self) { Text($0) }
-                        }
-                    }
-                case 3:
-                    Section("What is in your kitchen?") {
-                        ForEach(allGadgets, id: \.self) { gadget in
-                            CheckRow(title: gadget, isOn: picked.contains(gadget)) {
-                                picked.formSymmetricDifference([gadget])
+                    case 2:
+                        Section("Your kitchen") {
+                            TextField("Kitchen name", text: $kitchenName)
+                            Picker("Cooking level", selection: $level) {
+                                ForEach(cookingLevels, id: \.self) { Text($0) }
+                            }
+                            Picker("Coaching", selection: $coaching) {
+                                ForEach(coachingStyles, id: \.self) { Text($0) }
                             }
                         }
+                    case 3:
+                        Section("What is in your kitchen?") {
+                            ForEach(allGadgets, id: \.self) { gadget in
+                                CheckRow(title: gadget, isOn: picked.contains(gadget)) {
+                                    picked.formSymmetricDifference([gadget])
+                                }
+                            }
+                        }
+                    default:
+                        MusicVoiceSections()
                     }
-                default:
-                    MusicVoiceSections()
                 }
+                .listRowBackground(Color.paintCard)
             }
+            .paintedList(.cook)
             .navigationTitle("Step \(step) of 4")
             .safeAreaBar(edge: .bottom) {
                 HStack {

@@ -24,42 +24,53 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Section("Chef") {
-                TextField("Your name", text: $name)
-                Picker("Cooking level", selection: $level) {
-                    ForEach(cookingLevels, id: \.self) { Text($0) }
-                }
-            }
-            Section("In your kitchen (swipe to remove)") {
-                ForEach(gadgets) { Text($0.name) }
-                    .onDelete { offsets in
-                        for index in offsets { context.delete(gadgets[index]) }
-                    }
-                Menu("Add gadget") {
-                    ForEach(notOwned, id: \.self) { item in
-                        Button(item) { context.insert(Gadget(name: item)) }
+            Group {
+                Section("Chef") {
+                    TextField("Your name", text: $name)
+                    Picker("Cooking level", selection: $level) {
+                        ForEach(cookingLevels, id: \.self) { Text($0) }
                     }
                 }
-            }
-            Section("Kitchen") {
-                TextField("Kitchen name", text: $kitchenName)
-                Picker("Coaching", selection: $coaching) {
-                    ForEach(coachingStyles, id: \.self) { Text($0) }
+                Section("In your kitchen (swipe to remove)") {
+                    ForEach(gadgets) { Text($0.name) }
+                        .onDelete { offsets in
+                            for index in offsets { context.delete(gadgets[index]) }
+                        }
+                    Menu("Add gadget") {
+                        ForEach(notOwned, id: \.self) { item in
+                            Button(item) { context.insert(Gadget(name: item)) }
+                        }
+                    }
+                }
+                Section("Kitchen") {
+                    TextField("Kitchen name", text: $kitchenName)
+                    Picker("Coaching", selection: $coaching) {
+                        ForEach(coachingStyles, id: \.self) { Text($0) }
+                    }
+                }
+                MusicVoiceSections()
+                Section {
+                    Button("Add sample meals and groceries", systemImage: "wand.and.stars") {
+                        SampleData.insert(into: context)
+                        addedSamples = true
+                    }
+                    .disabled(addedSamples)
+                } header: {
+                    Text("Demo")
+                } footer: {
+                    Text("Fills the Journal and Shop tabs so you can show the app.")
                 }
             }
-            MusicVoiceSections()
-            Section {
-                Button("Add sample meals and groceries", systemImage: "wand.and.stars") {
-                    SampleData.insert(into: context)
-                    addedSamples = true
-                }
-                .disabled(addedSamples)
-            } header: {
-                Text("Demo")
-            } footer: {
-                Text("Fills the Journal and Shop tabs so you can show the app.")
-            }
+            .listRowBackground(Color.paintCard)
         }
+        .paintedList(.cook)
+        .tint(Mode.cook.color)
         .navigationTitle("Settings")
     }
+}
+
+#Preview("Settings") {
+    NavigationStack { SettingsView() }
+        .modelContainer(for: [Gadget.self, Meal.self, ProjectMessage.self, PantryItem.self, ShoppingItem.self,
+                              ProjectPlan.self, FriendRating.self], inMemory: true)
 }

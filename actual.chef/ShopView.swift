@@ -391,34 +391,38 @@ struct PantryEditView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    TextField("Name", text: $item.name)
-                    TextField("How much, e.g. 2× or 500 g", text: $item.amount)
-                    Picker("Place", selection: $item.place) {
-                        ForEach(pantryPlaces, id: \.self) { Text(PantryLogic.displayName(for: $0)) }
+                Group {
+                    Section {
+                        TextField("Name", text: $item.name)
+                        TextField("How much, e.g. 2× or 500 g", text: $item.amount)
+                        Picker("Place", selection: $item.place) {
+                            ForEach(pantryPlaces, id: \.self) { Text(PantryLogic.displayName(for: $0)) }
+                        }
+                    }
+                    Section {
+                        Toggle("Use-by date", isOn: hasDate)
+                        if item.bestBy != nil {
+                            DatePicker("Use by", selection: date, displayedComponents: .date)
+                        }
+                    } footer: {
+                        if item.bestByIsGuess {
+                            Text("~ This date is Chef's cautious guess for this kind of food. It's not a safety check: use the date on the pack, and look and smell before eating.")
+                        }
+                    }
+                    Section {
+                        Button("Running low: add to shopping list", systemImage: "cart.badge.plus") {
+                            onRunningLow()
+                            dismiss()
+                        }
+                        Button("Delete", systemImage: "trash", role: .destructive) {
+                            context.delete(item)
+                            dismiss()
+                        }
                     }
                 }
-                Section {
-                    Toggle("Use-by date", isOn: hasDate)
-                    if item.bestBy != nil {
-                        DatePicker("Use by", selection: date, displayedComponents: .date)
-                    }
-                } footer: {
-                    if item.bestByIsGuess {
-                        Text("~ This date is Chef's cautious guess for this kind of food. It's not a safety check: use the date on the pack, and look and smell before eating.")
-                    }
-                }
-                Section {
-                    Button("Running low: add to shopping list", systemImage: "cart.badge.plus") {
-                        onRunningLow()
-                        dismiss()
-                    }
-                    Button("Delete", systemImage: "trash", role: .destructive) {
-                        context.delete(item)
-                        dismiss()
-                    }
-                }
+                .listRowBackground(Color.paintCard)
             }
+            .paintedList(.shop)
             .navigationTitle(item.name.isEmpty ? "Food" : item.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

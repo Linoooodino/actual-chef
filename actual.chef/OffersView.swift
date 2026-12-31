@@ -26,61 +26,65 @@ struct OffersView: View {
     var body: some View {
         NavigationStack {
             List {
-                if let chain {
-                    Section {
-                        Link(destination: URL(string: "https://www.kaufda.de")!) {
-                            Label("Open \(chain)'s Prospekt on kaufDA", systemImage: "safari")
-                        }
-                        PhotosPicker(selection: $pickedScreenshot, matching: .screenshots) {
-                            HStack {
-                                Label("Scan a leaflet screenshot", systemImage: "text.viewfinder")
-                                if isReading { Spacer(); ProgressView() }
+                Group {
+                    if let chain {
+                        Section {
+                            Link(destination: URL(string: "https://www.kaufda.de")!) {
+                                Label("Open \(chain)'s Prospekt on kaufDA", systemImage: "safari")
                             }
+                            PhotosPicker(selection: $pickedScreenshot, matching: .screenshots) {
+                                HStack {
+                                    Label("Scan a leaflet screenshot", systemImage: "text.viewfinder")
+                                    if isReading { Spacer(); ProgressView() }
+                                }
+                            }
+                            .disabled(isReading)
+                            Button("Add an offer by hand", systemImage: "plus") {
+                                reviewUsedAI = true
+                                review = [OfferCandidate(product: "", item: nil, include: true)]
+                            }
+                        } header: {
+                            Text("Add offers")
+                        } footer: {
+                            Text(message ?? "Open the leaflet on kaufDA, take a screenshot, then scan it here. Chef reads it on your iPhone and keeps only the product names, never the picture or prices.")
                         }
-                        .disabled(isReading)
-                        Button("Add an offer by hand", systemImage: "plus") {
-                            reviewUsedAI = true
-                            review = [OfferCandidate(product: "", item: nil, include: true)]
-                        }
-                    } header: {
-                        Text("Add offers")
-                    } footer: {
-                        Text(message ?? "Open the leaflet on kaufDA, take a screenshot, then scan it here. Chef reads it on your iPhone and keeps only the product names, never the picture or prices.")
-                    }
 
-                    Section("This week at \(chain)") {
-                        if offers.isEmpty {
-                            Text("No offers yet.").foregroundStyle(.secondary)
-                        }
-                        ForEach(offers) { offer in
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(offer.product).font(.subheadline.weight(.semibold))
-                                Text(subtitle(offer)).font(.caption).foregroundStyle(.secondary)
+                        Section("This week at \(chain)") {
+                            if offers.isEmpty {
+                                Text("No offers yet.").foregroundStyle(.secondary)
                             }
-                            .opacity(offer.isValid() ? 1 : 0.5)
+                            ForEach(offers) { offer in
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(offer.product).font(.subheadline.weight(.semibold))
+                                    Text(subtitle(offer)).font(.caption).foregroundStyle(.secondary)
+                                }
+                                .opacity(offer.isValid() ? 1 : 0.5)
+                            }
+                            .onDelete { indexes in
+                                let ids = Set(indexes.map { offers[$0].id })
+                                SavedOffers().save(SavedOffers().load().filter { !ids.contains($0.id) })
+                            }
                         }
-                        .onDelete { indexes in
-                            let ids = Set(indexes.map { offers[$0].id })
-                            SavedOffers().save(SavedOffers().load().filter { !ids.contains($0.id) })
-                        }
-                    }
 
-                    Section {
-                        Button("Add demo offers", systemImage: "wand.and.stars") {
-                            Task { SavedOffers().add(try await DemoOfferSource().offers(for: chain)) }
-                        }
-                        if !offers.isEmpty {
-                            Button("Remove all \(chain) offers", systemImage: "trash", role: .destructive) {
-                                SavedOffers().save(SavedOffers().load().filter { $0.chain != chain })
+                        Section {
+                            Button("Add demo offers", systemImage: "wand.and.stars") {
+                                Task { SavedOffers().add(try await DemoOfferSource().offers(for: chain)) }
+                            }
+                            if !offers.isEmpty {
+                                Button("Remove all \(chain) offers", systemImage: "trash", role: .destructive) {
+                                    SavedOffers().save(SavedOffers().load().filter { $0.chain != chain })
+                                }
                             }
                         }
-                    }
-                } else {
-                    Section {
-                        Text("Pick a supermarket from a known chain (REWE, EDEKA, Lidl, Aldi, Kaufland, Penny, Netto, Norma, Globus or tegut) to collect its offers.")
+                    } else {
+                        Section {
+                            Text("Pick a supermarket from a known chain (REWE, EDEKA, Lidl, Aldi, Kaufland, Penny, Netto, Norma, Globus or tegut) to collect its offers.")
+                        }
                     }
                 }
+                .listRowBackground(Color.paintCard)
             }
+            .paintedList(.shop)
             .navigationTitle("Offers")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -145,41 +149,45 @@ struct LeafletReviewView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    DatePicker("Valid from", selection: $validFrom, displayedComponents: .date)
-                    DatePicker("Valid until", selection: $validUntil, in: validFrom..., displayedComponents: .date)
-                } footer: {
-                    if !usedAI {
-                        Text("Apple Intelligence isn't available, so here are the lines Chef read. Switch on the products you want and pick which list item each one is.")
-                    }
-                }
-                Section {
-                    ForEach($rows) { $row in
-                        VStack(alignment: .leading, spacing: 6) {
-                            Toggle(isOn: $row.include) {
-                                TextField("Product, as in the leaflet", text: $row.product)
-                                    .font(.subheadline.weight(.semibold))
-                            }
-                            if row.include {
-                                Picker("Matches", selection: $row.item) {
-                                    Text("No list item").tag(String?.none)
-                                    ForEach(listNames, id: \.self) { Text($0).tag(Optional($0)) }
-                                }
-                                .font(.subheadline)
-                            }
+                Group {
+                    Section {
+                        DatePicker("Valid from", selection: $validFrom, displayedComponents: .date)
+                        DatePicker("Valid until", selection: $validUntil, in: validFrom..., displayedComponents: .date)
+                    } footer: {
+                        if !usedAI {
+                            Text("Apple Intelligence isn't available, so here are the lines Chef read. Switch on the products you want and pick which list item each one is.")
                         }
-                        .opacity(row.include ? 1 : 0.6)
                     }
-                    .onDelete { rows.remove(atOffsets: $0) }
-                    Button("Add a product", systemImage: "plus") {
-                        rows.append(OfferCandidate(product: "", item: nil, include: true))
+                    Section {
+                        ForEach($rows) { $row in
+                            VStack(alignment: .leading, spacing: 6) {
+                                Toggle(isOn: $row.include) {
+                                    TextField("Product, as in the leaflet", text: $row.product)
+                                        .font(.subheadline.weight(.semibold))
+                                }
+                                if row.include {
+                                    Picker("Matches", selection: $row.item) {
+                                        Text("No list item").tag(String?.none)
+                                        ForEach(listNames, id: \.self) { Text($0).tag(Optional($0)) }
+                                    }
+                                    .font(.subheadline)
+                                }
+                            }
+                            .opacity(row.include ? 1 : 0.6)
+                        }
+                        .onDelete { rows.remove(atOffsets: $0) }
+                        Button("Add a product", systemImage: "plus") {
+                            rows.append(OfferCandidate(product: "", item: nil, include: true))
+                        }
+                    } header: {
+                        Text("Products at \(chain)")
+                    } footer: {
+                        Text("Only the list item you pick gets the tag. “Haferdrink” is Oat milk, not Milk.")
                     }
-                } header: {
-                    Text("Products at \(chain)")
-                } footer: {
-                    Text("Only the list item you pick gets the tag. “Haferdrink” is Oat milk, not Milk.")
                 }
+                .listRowBackground(Color.paintCard)
             }
+            .paintedList(.shop)
             .navigationTitle("Check the offers")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -70,18 +70,21 @@ struct DishChatList: View {
         let all = DishChat.rows(meals: meals, plans: plans)
         let rows = DishChat.filter(all, search: search)
         List {
-            ForEach(rows) { row in
-                NavigationLink {
-                    DishChatView(dish: row.dish)
-                } label: {
-                    DishChatRow(row: row)
-                }
-                .swipeActions(edge: .trailing) {
-                    if row.messageCount > 0 {
-                        Button("Clear chat", systemImage: "trash", role: .destructive) { clearing = row }
+            Group {
+                ForEach(rows) { row in
+                    NavigationLink {
+                        DishChatView(dish: row.dish)
+                    } label: {
+                        DishChatRow(row: row)
+                    }
+                    .swipeActions(edge: .trailing) {
+                        if row.messageCount > 0 {
+                            Button("Clear chat", systemImage: "trash", role: .destructive) { clearing = row }
+                        }
                     }
                 }
             }
+            .listRowBackground(Color.paintCard)
         }
         .searchable(text: $search, prompt: "Dishes, friends, messages")
         .overlay {
@@ -181,8 +184,10 @@ struct DishPickerView: View {
                     LabeledContent(row.title, value: row.isPlan ? "Planned" : DishChat.dayText(row.lastActivity))
                 }
                 .tint(.primary)
+                .listRowBackground(Color.paintCard)
             }
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always))
+            .paintedList(.friends)
             .overlay {
                 if rows.isEmpty { ContentUnavailableView("No dishes yet", systemImage: "fork.knife") }
             }
@@ -350,25 +355,28 @@ struct PeopleList: View {
 
     var body: some View {
         List {
-            if !friends.isEmpty {
-                Section("Friends") {
-                    ForEach(friends) { friend in
-                        NavigationLink {
-                            FriendDetailView(name: friend.name)
-                        } label: {
-                            FriendRow(friend: friend)
+            Group {
+                if !friends.isEmpty {
+                    Section("Friends") {
+                        ForEach(friends) { friend in
+                            NavigationLink {
+                                FriendDetailView(name: friend.name)
+                            } label: {
+                                FriendRow(friend: friend)
+                            }
+                        }
+                    }
+                    Section("Latest ratings") {
+                        ForEach(ratings.prefix(10)) { rating in
+                            RatingRow(rating: rating, showFriend: true)
+                        }
+                        .onDelete { offsets in
+                            for index in offsets { context.delete(ratings[index]) }
                         }
                     }
                 }
-                Section("Latest ratings") {
-                    ForEach(ratings.prefix(10)) { rating in
-                        RatingRow(rating: rating, showFriend: true)
-                    }
-                    .onDelete { offsets in
-                        for index in offsets { context.delete(ratings[index]) }
-                    }
-                }
             }
+            .listRowBackground(Color.paintCard)
         }
         .overlay {
             if ratings.isEmpty {
@@ -445,9 +453,8 @@ struct FriendDetailView: View {
     }
 
     var body: some View {
-        List(theirRatings) { RatingRow(rating: $0) }
-            .scrollContentBackground(.hidden)
-            .background { PaintedWall(mode: .friends) }
+        List(theirRatings) { RatingRow(rating: $0).listRowBackground(Color.paintCard) }
+            .paintedList(.friends)
             .navigationTitle(name)
     }
 }
@@ -471,29 +478,33 @@ struct AddRatingView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Friend") {
-                    TextField("Name", text: $friend)
-                        .textContentType(.name)
-                    if !knownFriends.isEmpty {
-                        Menu("Pick a friend") {
-                            ForEach(knownFriends, id: \.self) { name in
-                                Button(name) { friend = name }
+                Group {
+                    Section("Friend") {
+                        TextField("Name", text: $friend)
+                            .textContentType(.name)
+                        if !knownFriends.isEmpty {
+                            Menu("Pick a friend") {
+                                ForEach(knownFriends, id: \.self) { name in
+                                    Button(name) { friend = name }
+                                }
                             }
                         }
                     }
-                }
-                Section("Meal") {
-                    Picker("Meal", selection: $pickedMeal) {
-                        Text("None").tag(Meal?.none)
-                        ForEach(meals) { Text($0.title).tag(Optional($0)) }
+                    Section("Meal") {
+                        Picker("Meal", selection: $pickedMeal) {
+                            Text("None").tag(Meal?.none)
+                            ForEach(meals) { Text($0.title).tag(Optional($0)) }
+                        }
+                    }
+                    Section("Their rating") {
+                        StarPicker(stars: $stars)
+                        TextField("What did they say?", text: $comment, axis: .vertical)
+                            .lineLimit(2...5)
                     }
                 }
-                Section("Their rating") {
-                    StarPicker(stars: $stars)
-                    TextField("What did they say?", text: $comment, axis: .vertical)
-                        .lineLimit(2...5)
-                }
+                .listRowBackground(Color.paintCard)
             }
+            .paintedList(.friends)
             .navigationTitle("Add rating")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

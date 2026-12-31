@@ -232,31 +232,35 @@ struct StorePickerView: View {
 
     private var listView: some View {
         List {
-            if isLoading {
-                HStack { ProgressView(); Text("Looking for supermarkets nearby…") }
-            } else if let message {
-                Text(message).foregroundStyle(.secondary)
-            }
-            ForEach(results, id: \.self) { item in
-                Button { Task { await choose(item) } } label: {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(item.name ?? "Supermarket").foregroundStyle(.primary)
-                            if let distance = distance(to: item) {
-                                Text(distance).font(.caption).foregroundStyle(.secondary)
+            Group {
+                if isLoading {
+                    HStack { ProgressView(); Text("Looking for supermarkets nearby…") }
+                } else if let message {
+                    Text(message).foregroundStyle(.secondary)
+                }
+                ForEach(results, id: \.self) { item in
+                    Button { Task { await choose(item) } } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.name ?? "Supermarket").foregroundStyle(.primary)
+                                if let distance = distance(to: item) {
+                                    Text(distance).font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                            Spacer()
+                            if MyStore.saved?.isSame(as: item) == true {
+                                Image(systemName: "checkmark").foregroundStyle(Mode.shop.color)
                             }
                         }
-                        Spacer()
-                        if MyStore.saved?.isSame(as: item) == true {
-                            Image(systemName: "checkmark").foregroundStyle(Mode.shop.color)
-                        }
+                        .contentShape(.rect)
                     }
-                    .contentShape(.rect)
+                    // Plain style: normal black/grey text instead of green-tinted button text.
+                    .buttonStyle(.plain)
                 }
-                // Plain style: normal black/grey text instead of green-tinted button text.
-                .buttonStyle(.plain)
             }
+            .listRowBackground(Color.paintCard)
         }
+        .paintedList(.shop)
     }
 
     // MARK: Bottom bar

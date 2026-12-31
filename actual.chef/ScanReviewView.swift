@@ -17,21 +17,25 @@ struct ScanReviewView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    ForEach($rows) { $row in
-                        ScanReviewRow(row: $row)
+                Group {
+                    Section {
+                        ForEach($rows) { $row in
+                            ScanReviewRow(row: $row)
+                        }
+                        .onDelete { rows.remove(atOffsets: $0) }
+                    } footer: {
+                        Text("Switch off or swipe away anything that's wrong. ~ dates are a cautious guess, not a safety check.")
                     }
-                    .onDelete { rows.remove(atOffsets: $0) }
-                } footer: {
-                    Text("Switch off or swipe away anything that's wrong. ~ dates are a cautious guess, not a safety check.")
-                }
-                Section {
-                    Button("Add something Chef missed", systemImage: "plus") {
-                        rows.append(ScanCandidate(name: "", place: rows.last?.place ?? "Fridge", bestBy: nil,
-                                                  bestByIsGuess: false, include: true, alreadyHave: false))
+                    Section {
+                        Button("Add something Chef missed", systemImage: "plus") {
+                            rows.append(ScanCandidate(name: "", place: rows.last?.place ?? "Fridge", bestBy: nil,
+                                                      bestByIsGuess: false, include: true, alreadyHave: false))
+                        }
                     }
                 }
+                .listRowBackground(Color.paintCard)
             }
+            .paintedList(.shop)
             .navigationTitle("Check what Chef found")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

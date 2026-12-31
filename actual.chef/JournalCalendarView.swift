@@ -512,24 +512,28 @@ struct PlanMealView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Meal") {
-                    TextField("What will you cook?", text: $title)
-                    DatePicker("When", selection: $date, in: Date.now..., displayedComponents: [.date, .hourAndMinute])
+                Group {
+                    Section("Meal") {
+                        TextField("What will you cook?", text: $title)
+                        DatePicker("When", selection: $date, in: Date.now..., displayedComponents: [.date, .hourAndMinute])
+                    }
+                    Section {
+                        TextField("Ingredients or steps (optional)", text: $stepsText, axis: .vertical)
+                            .lineLimit(2...6)
+                    } header: {
+                        Text("Notes")
+                    } footer: {
+                        Text("One per line.")
+                    }
+                    Section {
+                        Toggle("Add to Calendar", isOn: $addToCalendar)
+                    } footer: {
+                        Text("Opens the Calendar editor so the meal shows up in your Calendar app with a reminder.")
+                    }
                 }
-                Section {
-                    TextField("Ingredients or steps (optional)", text: $stepsText, axis: .vertical)
-                        .lineLimit(2...6)
-                } header: {
-                    Text("Notes")
-                } footer: {
-                    Text("One per line.")
-                }
-                Section {
-                    Toggle("Add to Calendar", isOn: $addToCalendar)
-                } footer: {
-                    Text("Opens the Calendar editor so the meal shows up in your Calendar app with a reminder.")
-                }
+                .listRowBackground(Color.paintCard)
             }
+            .paintedList(.journal)
             .navigationTitle("Plan a meal")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

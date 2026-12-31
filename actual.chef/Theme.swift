@@ -55,3 +55,13 @@ extension Color {
     /// Cards and list rows on top of a wall.
     static let paintCard = Color("PaintCardFill")
 }
+
+extension View {
+    /// Forms, lists and sheets: the tab's painted wall behind. Rows get `Color.paintCard` via
+    /// `.listRowBackground` on a Group around the sections (it doesn't work on the Form itself).
+    func paintedList(_ mode: Mode) -> some View {
+        scrollContentBackground(.hidden)
+            .foregroundStyle(.primary, Color.inkSecondary)     // headers and footers readable on paint
+            .background { PaintedWall(mode: mode) }
+    }
+}

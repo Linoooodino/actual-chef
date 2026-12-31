@@ -7,6 +7,7 @@
 
 import WidgetKit
 import SwiftUI
+import UIKit
 
 /// Same format the app writes into the shared App Group (see ShoppingSnapshot in the app).
 struct ListItem: Codable, Hashable {
@@ -55,7 +56,12 @@ struct ChefWidgetEntryView: View {
         default: 16
         }
     }
-    private let green = Color(red: 0.08, green: 0.42, blue: 0.30)
+    /// The Shop accent from the app's paint palette: dark sage (#323E20) in light mode, pale sage (#D6E2B9) in dark.
+    private let green = Color(UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0xD6 / 255, green: 0xE2 / 255, blue: 0xB9 / 255, alpha: 1)
+            : UIColor(red: 0x32 / 255, green: 0x3E / 255, blue: 0x20 / 255, alpha: 1)
+    })
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {

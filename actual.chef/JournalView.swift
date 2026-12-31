@@ -68,36 +68,40 @@ struct AddMealView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Meal") {
-                    TextField("What did you cook?", text: $title)
-                    DatePicker("Date", selection: $date, in: ...Date.now, displayedComponents: .date)
-                }
-                Section {
-                    if photo != nil {
-                        MealThumbnail(photo: photo)
-                            .frame(height: 180)
-                            .frame(maxWidth: .infinity)
-                            .clipShape(.rect(cornerRadius: 12))
-                            .listRowInsets(EdgeInsets())
+                Group {
+                    Section("Meal") {
+                        TextField("What did you cook?", text: $title)
+                        DatePicker("Date", selection: $date, in: ...Date.now, displayedComponents: .date)
                     }
-                    PhotosPicker(selection: $pickedPhoto, matching: .images) {
-                        Label(photo == nil ? "Add photo" : "Change photo", systemImage: "photo")
+                    Section {
+                        if photo != nil {
+                            MealThumbnail(photo: photo)
+                                .frame(height: 180)
+                                .frame(maxWidth: .infinity)
+                                .clipShape(.rect(cornerRadius: 12))
+                                .listRowInsets(EdgeInsets())
+                        }
+                        PhotosPicker(selection: $pickedPhoto, matching: .images) {
+                            Label(photo == nil ? "Add photo" : "Change photo", systemImage: "photo")
+                        }
+                    }
+                    Section("How was it?") {
+                        StarPicker(stars: $stars)
+                        TextField("Notes, thoughts, next time…", text: $feedback, axis: .vertical)
+                            .lineLimit(3...8)
+                    }
+                    Section {
+                        TextField("One step per line (optional)", text: $stepsText, axis: .vertical)
+                            .lineLimit(2...8)
+                    } header: {
+                        Text("Steps")
+                    } footer: {
+                        Text("Write how you made it, so you can cook it again.")
                     }
                 }
-                Section("How was it?") {
-                    StarPicker(stars: $stars)
-                    TextField("Notes, thoughts, next time…", text: $feedback, axis: .vertical)
-                        .lineLimit(3...8)
-                }
-                Section {
-                    TextField("One step per line (optional)", text: $stepsText, axis: .vertical)
-                        .lineLimit(2...8)
-                } header: {
-                    Text("Steps")
-                } footer: {
-                    Text("Write how you made it, so you can cook it again.")
-                }
+                .listRowBackground(Color.paintCard)
             }
+            .paintedList(.journal)
             .navigationTitle("New entry")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -154,63 +158,67 @@ struct MealDetailView: View {
 
     var body: some View {
         Form {
-            Section {
-                MealThumbnail(photo: meal.photo)
-                    .frame(height: 220)
-                    .frame(maxWidth: .infinity)
-                    .clipShape(.rect(cornerRadius: 16))
-                    .listRowInsets(EdgeInsets())
-                PhotosPicker(selection: $pickedPhoto, matching: .images) {
-                    Label(meal.photo == nil ? "Add photo" : "Change photo", systemImage: "photo")
-                }
-            }
-
-            Section("Rating") {
-                StarPicker(stars: $meal.stars)
-                TextField("Notes for next time", text: $meal.feedback, axis: .vertical)
-                    .lineLimit(2...5)
-            }
-
-            if !meal.steps.isEmpty {
-                Section("Steps") {
-                    ForEach(Array(meal.steps.enumerated()), id: \.offset) { index, step in
-                        StepRow(number: index + 1, step: step)
+            Group {
+                Section {
+                    MealThumbnail(photo: meal.photo)
+                        .frame(height: 220)
+                        .frame(maxWidth: .infinity)
+                        .clipShape(.rect(cornerRadius: 16))
+                        .listRowInsets(EdgeInsets())
+                    PhotosPicker(selection: $pickedPhoto, matching: .images) {
+                        Label(meal.photo == nil ? "Add photo" : "Change photo", systemImage: "photo")
                     }
                 }
-            }
 
-            if !meal.senseNotes.isEmpty {
-                Section("What you noticed") {
-                    ForEach(meal.senseNotes, id: \.self) { note in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(note.question).font(.subheadline.bold())
-                            Text(note.answer).foregroundStyle(.secondary)
+                Section("Rating") {
+                    StarPicker(stars: $meal.stars)
+                    TextField("Notes for next time", text: $meal.feedback, axis: .vertical)
+                        .lineLimit(2...5)
+                }
+
+                if !meal.steps.isEmpty {
+                    Section("Steps") {
+                        ForEach(Array(meal.steps.enumerated()), id: \.offset) { index, step in
+                            StepRow(number: index + 1, step: step)
                         }
                     }
                 }
-            }
 
-            if !meal.ratings.isEmpty {
-                Section("Friends") {
-                    ForEach(meal.ratings) { rating in
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Text(rating.friend).font(.subheadline.bold())
-                                Spacer()
-                                StarsLabel(stars: rating.stars)
-                            }
-                            if !rating.comment.isEmpty {
-                                Text(rating.comment).foregroundStyle(.secondary)
+                if !meal.senseNotes.isEmpty {
+                    Section("What you noticed") {
+                        ForEach(meal.senseNotes, id: \.self) { note in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(note.question).font(.subheadline.bold())
+                                Text(note.answer).foregroundStyle(.secondary)
                             }
                         }
                     }
                 }
-            }
 
-            Section {
-                Button("Delete entry", systemImage: "trash", role: .destructive) { isConfirmingDelete = true }
+                if !meal.ratings.isEmpty {
+                    Section("Friends") {
+                        ForEach(meal.ratings) { rating in
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    Text(rating.friend).font(.subheadline.bold())
+                                    Spacer()
+                                    StarsLabel(stars: rating.stars)
+                                }
+                                if !rating.comment.isEmpty {
+                                    Text(rating.comment).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Section {
+                    Button("Delete entry", systemImage: "trash", role: .destructive) { isConfirmingDelete = true }
+                }
             }
+            .listRowBackground(Color.paintCard)
         }
+        .paintedList(.journal)
         .confirmationDialog("Delete \(meal.title)?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
                 context.delete(meal)
@@ -219,8 +227,6 @@ struct MealDetailView: View {
         } message: {
             Text("The photo, notes and friends' ratings are deleted too.")
         }
-        .scrollContentBackground(.hidden)
-        .background { PaintedWall(mode: .journal) }
         .navigationTitle(meal.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -296,100 +302,104 @@ struct EditMealView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Meal") {
-                    TextField("What did you cook?", text: $title)
-                    DatePicker("Date", selection: $date, displayedComponents: [.date, .hourAndMinute])
-                }
-
-                Section("Photo") {
-                    if photo != nil {
-                        MealThumbnail(photo: photo)
-                            .frame(height: 160)
-                            .frame(maxWidth: .infinity)
-                            .clipShape(.rect(cornerRadius: 12))
-                            .listRowInsets(EdgeInsets())
+                Group {
+                    Section("Meal") {
+                        TextField("What did you cook?", text: $title)
+                        DatePicker("Date", selection: $date, displayedComponents: [.date, .hourAndMinute])
                     }
-                    PhotosPicker(selection: $pickedPhoto, matching: .images) {
-                        Label(photo == nil ? "Add photo" : "Change photo", systemImage: "photo")
-                    }
-                    if photo != nil {
-                        Button("Remove photo", systemImage: "trash", role: .destructive) { photo = nil }
-                    }
-                }
 
-                Section("How was it?") {
-                    StarPicker(stars: $stars)
-                    TextField("Notes for next time", text: $feedback, axis: .vertical)
-                        .lineLimit(2...6)
-                }
-
-                Section {
-                    ForEach($steps) { $draft in
-                        VStack(alignment: .leading, spacing: 8) {
-                            TextField("Step", text: $draft.step.text, axis: .vertical)
-                                .font(.body.weight(.semibold))
-                            Stepper(draft.step.minutes == 0 ? "No timer" : "Timer: \(draft.step.minutes) min",
-                                    value: $draft.step.minutes, in: 0...240)
-                                .font(.subheadline)
-                            TextField("Sense check (optional), e.g. Does it smell nutty?",
-                                      text: $draft.step.senseQuestion, axis: .vertical)
-                                .font(.subheadline)
+                    Section("Photo") {
+                        if photo != nil {
+                            MealThumbnail(photo: photo)
+                                .frame(height: 160)
+                                .frame(maxWidth: .infinity)
+                                .clipShape(.rect(cornerRadius: 12))
+                                .listRowInsets(EdgeInsets())
                         }
-                        .padding(.vertical, 4)
-                    }
-                    .onDelete { steps.remove(atOffsets: $0) }
-                    .onMove { steps.move(fromOffsets: $0, toOffset: $1) }
-                    Button("Add step", systemImage: "plus") { steps.append(StepDraft(step: PlanStep(text: ""))) }
-                } header: {
-                    Text("Steps")
-                } footer: {
-                    Text("Swipe left to delete a step. Touch and hold to move it.")
-                }
-
-                if !notes.isEmpty {
-                    Section("What you noticed") {
-                        ForEach($notes) { $draft in
-                            VStack(alignment: .leading, spacing: 4) {
-                                TextField("Question", text: $draft.note.question).font(.subheadline.bold())
-                                TextField("What you noticed", text: $draft.note.answer, axis: .vertical)
-                            }
+                        PhotosPicker(selection: $pickedPhoto, matching: .images) {
+                            Label(photo == nil ? "Add photo" : "Change photo", systemImage: "photo")
                         }
-                        .onDelete { notes.remove(atOffsets: $0) }
+                        if photo != nil {
+                            Button("Remove photo", systemImage: "trash", role: .destructive) { photo = nil }
+                        }
                     }
-                }
 
-                Section {
-                    ForEach($ratings) { $draft in
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack {
-                                TextField("Friend's name", text: $draft.friend)
+                    Section("How was it?") {
+                        StarPicker(stars: $stars)
+                        TextField("Notes for next time", text: $feedback, axis: .vertical)
+                            .lineLimit(2...6)
+                    }
+
+                    Section {
+                        ForEach($steps) { $draft in
+                            VStack(alignment: .leading, spacing: 8) {
+                                TextField("Step", text: $draft.step.text, axis: .vertical)
                                     .font(.body.weight(.semibold))
-                                    .textContentType(.name)
-                                if !knownFriends.isEmpty {
-                                    Menu("Pick", systemImage: "person.crop.circle") {
-                                        ForEach(knownFriends, id: \.self) { name in Button(name) { draft.friend = name } }
-                                    }
-                                    .labelStyle(.iconOnly)
+                                Stepper(draft.step.minutes == 0 ? "No timer" : "Timer: \(draft.step.minutes) min",
+                                        value: $draft.step.minutes, in: 0...240)
+                                    .font(.subheadline)
+                                TextField("Sense check (optional), e.g. Does it smell nutty?",
+                                          text: $draft.step.senseQuestion, axis: .vertical)
+                                    .font(.subheadline)
+                            }
+                            .padding(.vertical, 4)
+                        }
+                        .onDelete { steps.remove(atOffsets: $0) }
+                        .onMove { steps.move(fromOffsets: $0, toOffset: $1) }
+                        Button("Add step", systemImage: "plus") { steps.append(StepDraft(step: PlanStep(text: ""))) }
+                    } header: {
+                        Text("Steps")
+                    } footer: {
+                        Text("Swipe left to delete a step. Touch and hold to move it.")
+                    }
+
+                    if !notes.isEmpty {
+                        Section("What you noticed") {
+                            ForEach($notes) { $draft in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    TextField("Question", text: $draft.note.question).font(.subheadline.bold())
+                                    TextField("What you noticed", text: $draft.note.answer, axis: .vertical)
                                 }
                             }
-                            StarPicker(stars: $draft.stars)
-                            TextField("What did they say?", text: $draft.comment, axis: .vertical)
-                                .font(.subheadline)
-                            DatePicker("Rated on", selection: $draft.date, displayedComponents: .date)
-                                .font(.subheadline)
+                            .onDelete { notes.remove(atOffsets: $0) }
                         }
-                        .padding(.vertical, 4)
                     }
-                    .onDelete { ratings.remove(atOffsets: $0) }
-                    Button("Add a friend's rating", systemImage: "person.badge.plus") {
-                        ratings.append(RatingDraft(original: nil, friend: "", stars: 0, comment: "", date: .now))
+
+                    Section {
+                        ForEach($ratings) { $draft in
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    TextField("Friend's name", text: $draft.friend)
+                                        .font(.body.weight(.semibold))
+                                        .textContentType(.name)
+                                    if !knownFriends.isEmpty {
+                                        Menu("Pick", systemImage: "person.crop.circle") {
+                                            ForEach(knownFriends, id: \.self) { name in Button(name) { draft.friend = name } }
+                                        }
+                                        .labelStyle(.iconOnly)
+                                    }
+                                }
+                                StarPicker(stars: $draft.stars)
+                                TextField("What did they say?", text: $draft.comment, axis: .vertical)
+                                    .font(.subheadline)
+                                DatePicker("Rated on", selection: $draft.date, displayedComponents: .date)
+                                    .font(.subheadline)
+                            }
+                            .padding(.vertical, 4)
+                        }
+                        .onDelete { ratings.remove(atOffsets: $0) }
+                        Button("Add a friend's rating", systemImage: "person.badge.plus") {
+                            ratings.append(RatingDraft(original: nil, friend: "", stars: 0, comment: "", date: .now))
+                        }
+                    } header: {
+                        Text("Friends")
+                    } footer: {
+                        Text("Swipe left to delete a rating.")
                     }
-                } header: {
-                    Text("Friends")
-                } footer: {
-                    Text("Swipe left to delete a rating.")
                 }
+                .listRowBackground(Color.paintCard)
             }
+            .paintedList(.journal)
             .navigationTitle("Edit entry")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
