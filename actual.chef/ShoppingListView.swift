@@ -9,10 +9,6 @@
 import SwiftUI
 import SwiftData
 
-extension Color {
-    /// Dark enough green that white text on it passes contrast checks in light and dark mode.
-}
-
 struct ShoppingList: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \ShoppingItem.name) private var allItems: [ShoppingItem]
@@ -87,7 +83,7 @@ struct ShoppingList: View {
             ToolbarItem(placement: .primaryAction) { optionsMenu }
         }
         .alert("Amount", isPresented: Binding(get: { editingAmount != nil }, set: { if !$0 { editingAmount = nil } })) {
-            TextField("e.g. 2× or 500 g", text: $amountText)
+            TextField("e.g. 2× or 500 g", text: $amountText, prompt: Text("e.g. 2× or 500 g").foregroundStyle(Color.inkSecondary))
             Button("Save") { editingAmount?.amount = amountText.trimmingCharacters(in: .whitespaces) }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -300,7 +296,7 @@ struct ShoppingList: View {
     private var searchBar: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField("I need… (e.g. 2 milk)", text: $search)
+            TextField("I need… (e.g. 2 milk)", text: $search, prompt: Text("I need… (e.g. 2 milk)").foregroundStyle(Color.inkSecondary))
                 .focused($searchFocused)
                 .submitLabel(.done)
                 .onSubmit {

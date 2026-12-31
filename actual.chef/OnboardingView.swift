@@ -33,7 +33,7 @@ struct OnboardingView: View {
                     switch step {
                     case 1:
                         Section {
-                            TextField("Your name", text: $name)
+                            TextField("Your name", text: $name, prompt: Text("Your name").foregroundStyle(Color.inkSecondary))
                                 .textContentType(.givenName)
                                 .submitLabel(.next)
                                 .onSubmit { if canContinue { step += 1 } }
@@ -44,7 +44,7 @@ struct OnboardingView: View {
                         }
                     case 2:
                         Section("Your kitchen") {
-                            TextField("Kitchen name", text: $kitchenName)
+                            TextField("Kitchen name", text: $kitchenName, prompt: Text("Kitchen name").foregroundStyle(Color.inkSecondary))
                             Picker("Cooking level", selection: $level) {
                                 ForEach(cookingLevels, id: \.self) { Text($0) }
                             }

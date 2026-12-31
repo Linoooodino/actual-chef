@@ -35,9 +35,12 @@ struct FriendsView: View {
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Menu("New", systemImage: "plus") {
+                Menu {
                     Button("Open a dish's chat", systemImage: "bubble.left.and.bubble.right") { isPickingDish = true }
                     Button("Add rating", systemImage: "star") { isAdding = true }
+                } label: {
+                    Label("New", systemImage: "plus")
+                        .foregroundStyle(Mode.friends.color)     // the system draws it green otherwise
                 }
             }
         }
@@ -480,7 +483,7 @@ struct AddRatingView: View {
             Form {
                 Group {
                     Section("Friend") {
-                        TextField("Name", text: $friend)
+                        TextField("Name", text: $friend, prompt: Text("Name").foregroundStyle(Color.inkSecondary))
                             .textContentType(.name)
                         if !knownFriends.isEmpty {
                             Menu("Pick a friend") {
@@ -498,7 +501,7 @@ struct AddRatingView: View {
                     }
                     Section("Their rating") {
                         StarPicker(stars: $stars)
-                        TextField("What did they say?", text: $comment, axis: .vertical)
+                        TextField("What did they say?", text: $comment, prompt: Text("What did they say?").foregroundStyle(Color.inkSecondary), axis: .vertical)
                             .lineLimit(2...5)
                     }
                 }

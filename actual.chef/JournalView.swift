@@ -33,9 +33,12 @@ struct JournalView: View {
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Menu("Add", systemImage: "plus") {
+                Menu {
                     Button("New entry", systemImage: "square.and.pencil") { isAdding = true }
                     Button("Plan a meal", systemImage: "calendar.badge.plus") { isPlanning = true }
+                } label: {
+                    Label("Add", systemImage: "plus")
+                        .foregroundStyle(Mode.journal.color)     // the system draws it green otherwise
                 }
             }
         }
@@ -70,7 +73,7 @@ struct AddMealView: View {
             Form {
                 Group {
                     Section("Meal") {
-                        TextField("What did you cook?", text: $title)
+                        TextField("What did you cook?", text: $title, prompt: Text("What did you cook?").foregroundStyle(Color.inkSecondary))
                         DatePicker("Date", selection: $date, in: ...Date.now, displayedComponents: .date)
                     }
                     Section {
@@ -87,11 +90,11 @@ struct AddMealView: View {
                     }
                     Section("How was it?") {
                         StarPicker(stars: $stars)
-                        TextField("Notes, thoughts, next time…", text: $feedback, axis: .vertical)
+                        TextField("Notes, thoughts, next time…", text: $feedback, prompt: Text("Notes, thoughts, next time…").foregroundStyle(Color.inkSecondary), axis: .vertical)
                             .lineLimit(3...8)
                     }
                     Section {
-                        TextField("One step per line (optional)", text: $stepsText, axis: .vertical)
+                        TextField("One step per line (optional)", text: $stepsText, prompt: Text("One step per line (optional)").foregroundStyle(Color.inkSecondary), axis: .vertical)
                             .lineLimit(2...8)
                     } header: {
                         Text("Steps")
@@ -172,7 +175,7 @@ struct MealDetailView: View {
 
                 Section("Rating") {
                     StarPicker(stars: $meal.stars)
-                    TextField("Notes for next time", text: $meal.feedback, axis: .vertical)
+                    TextField("Notes for next time", text: $meal.feedback, prompt: Text("Notes for next time").foregroundStyle(Color.inkSecondary), axis: .vertical)
                         .lineLimit(2...5)
                 }
 
@@ -304,7 +307,7 @@ struct EditMealView: View {
             Form {
                 Group {
                     Section("Meal") {
-                        TextField("What did you cook?", text: $title)
+                        TextField("What did you cook?", text: $title, prompt: Text("What did you cook?").foregroundStyle(Color.inkSecondary))
                         DatePicker("Date", selection: $date, displayedComponents: [.date, .hourAndMinute])
                     }
 
@@ -326,14 +329,14 @@ struct EditMealView: View {
 
                     Section("How was it?") {
                         StarPicker(stars: $stars)
-                        TextField("Notes for next time", text: $feedback, axis: .vertical)
+                        TextField("Notes for next time", text: $feedback, prompt: Text("Notes for next time").foregroundStyle(Color.inkSecondary), axis: .vertical)
                             .lineLimit(2...6)
                     }
 
                     Section {
                         ForEach($steps) { $draft in
                             VStack(alignment: .leading, spacing: 8) {
-                                TextField("Step", text: $draft.step.text, axis: .vertical)
+                                TextField("Step", text: $draft.step.text, prompt: Text("Step").foregroundStyle(Color.inkSecondary), axis: .vertical)
                                     .font(.body.weight(.semibold))
                                 Stepper(draft.step.minutes == 0 ? "No timer" : "Timer: \(draft.step.minutes) min",
                                         value: $draft.step.minutes, in: 0...240)
@@ -357,8 +360,8 @@ struct EditMealView: View {
                         Section("What you noticed") {
                             ForEach($notes) { $draft in
                                 VStack(alignment: .leading, spacing: 4) {
-                                    TextField("Question", text: $draft.note.question).font(.subheadline.bold())
-                                    TextField("What you noticed", text: $draft.note.answer, axis: .vertical)
+                                    TextField("Question", text: $draft.note.question, prompt: Text("Question").foregroundStyle(Color.inkSecondary)).font(.subheadline.bold())
+                                    TextField("What you noticed", text: $draft.note.answer, prompt: Text("What you noticed").foregroundStyle(Color.inkSecondary), axis: .vertical)
                                 }
                             }
                             .onDelete { notes.remove(atOffsets: $0) }
@@ -369,7 +372,7 @@ struct EditMealView: View {
                         ForEach($ratings) { $draft in
                             VStack(alignment: .leading, spacing: 8) {
                                 HStack {
-                                    TextField("Friend's name", text: $draft.friend)
+                                    TextField("Friend's name", text: $draft.friend, prompt: Text("Friend's name").foregroundStyle(Color.inkSecondary))
                                         .font(.body.weight(.semibold))
                                         .textContentType(.name)
                                     if !knownFriends.isEmpty {
@@ -380,7 +383,7 @@ struct EditMealView: View {
                                     }
                                 }
                                 StarPicker(stars: $draft.stars)
-                                TextField("What did they say?", text: $draft.comment, axis: .vertical)
+                                TextField("What did they say?", text: $draft.comment, prompt: Text("What did they say?").foregroundStyle(Color.inkSecondary), axis: .vertical)
                                     .font(.subheadline)
                                 DatePicker("Rated on", selection: $draft.date, displayedComponents: .date)
                                     .font(.subheadline)

@@ -1,5 +1,10 @@
 # Progress (newest first)
 
+## Session, 31 December 2026 (just before midnight)
+- Done: fixed the white (light) / black (dark) strips at the sides of Cook: with nothing at home the Cook screen was only as wide as its text, so the wall was too. Every tab screen now always fills the screen. Swipe sideways on a tab's first screen to go to the next or previous tab (tab bar stays; row swipes like Delete/Clear chat and sideways chip rows still win; inside a dish or form swiping still means Back). Placeholders in text fields use the readable PaintInkSecondary. The "+" on Journal and Friends is teal/plum instead of system green. New "Tabs" and "Cook, nothing at home" previews. Checked in the simulator; 115 tests pass.
+- Works on the phone: not checked yet.
+- Next: Friends stage 3 (writing messages, "Cooked with"), Music stage 2 (needs Spotify Client ID).
+
 ## Session, 31 December 2026 (before midnight)
 - Done: paint stage 3. Settings, Onboarding and every sheet and form (add/edit meal, plan, pantry item, rating, friend, store layout, offers, scan review, store) sit on their tab's painted wall with cream cards (PaintCardFill) instead of white or grey. New `paintedList(_:)` helper in Theme.swift. Widget green follows light/dark (#323E20 light, #D6E2B9 dark, because #323E20 is unreadable on a dark widget). Splash and yellow "on offer" tag unchanged. 115 tests pass.
 - Broken or open: typed-field placeholders are faint on paint in dark mode. Cook wall looks wrong on the phone (dark mode) — next.

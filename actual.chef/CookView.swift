@@ -74,6 +74,7 @@ struct CookView: View {
                     MusicSection(dish: title)
                 }
             }
+            .frame(maxWidth: .infinity)     // full width even when there's little to show
             .padding()
             .padding(.bottom, 20)
         }
@@ -128,7 +129,7 @@ struct CookView: View {
                     .animation(.default, value: listener.transcript)
                     .accessibilityLabel(listener.transcript.isEmpty ? "Listening" : listener.transcript)
             } else {
-                TextField("Pasta with tomatoes, garlic and basil for two…", text: $notes, axis: .vertical)
+                TextField("Pasta with tomatoes, garlic and basil for two…", text: $notes, prompt: Text("Pasta with tomatoes, garlic and basil for two…").foregroundStyle(Color.inkSecondary), axis: .vertical)
                     .font(.title3)
                     .lineLimit(2...8)
                     .focused($notesFocused)
@@ -401,6 +402,7 @@ struct CookingSessionView: View {
             Group {
                 if finished { finishForm } else { stepScreen }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background { PaintedWall(mode: .cook) }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
@@ -628,7 +630,7 @@ struct CookingSessionView: View {
             Group {
                 Section("How did it turn out?") {
                     StarPicker(stars: $stars)
-                    TextField("Notes for next time", text: $feedback, axis: .vertical)
+                    TextField("Notes for next time", text: $feedback, prompt: Text("Notes for next time").foregroundStyle(Color.inkSecondary), axis: .vertical)
                         .lineLimit(2...5)
                 }
                 Section {

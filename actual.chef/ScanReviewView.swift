@@ -76,7 +76,7 @@ private struct ScanReviewRow: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Toggle(isOn: $row.include) {
-                    TextField("Food", text: $row.name).font(.body.weight(.semibold))
+                    TextField("Food", text: $row.name, prompt: Text("Food").foregroundStyle(Color.inkSecondary)).font(.body.weight(.semibold))
                 }
             }
             if row.alreadyHave {

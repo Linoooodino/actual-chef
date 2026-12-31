@@ -171,7 +171,7 @@ struct PantryList: View {
     private var addCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                TextField("Add food, e.g. 2 milk", text: $newName)
+                TextField("Add food, e.g. 2 milk", text: $newName, prompt: Text("Add food, e.g. 2 milk").foregroundStyle(Color.inkSecondary))
                     .onSubmit(addTyped)
                     .submitLabel(.done)
                 Button("Add", systemImage: "plus.circle.fill", action: addTyped)
@@ -393,8 +393,8 @@ struct PantryEditView: View {
             Form {
                 Group {
                     Section {
-                        TextField("Name", text: $item.name)
-                        TextField("How much, e.g. 2× or 500 g", text: $item.amount)
+                        TextField("Name", text: $item.name, prompt: Text("Name").foregroundStyle(Color.inkSecondary))
+                        TextField("How much, e.g. 2× or 500 g", text: $item.amount, prompt: Text("How much, e.g. 2× or 500 g").foregroundStyle(Color.inkSecondary))
                         Picker("Place", selection: $item.place) {
                             ForEach(pantryPlaces, id: \.self) { Text(PantryLogic.displayName(for: $0)) }
                         }

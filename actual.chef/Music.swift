@@ -16,7 +16,7 @@ struct GenrePicker: View {
 
     var body: some View {
         Section {
-            TextField("Search genres", text: $search)
+            TextField("Search genres", text: $search, prompt: Text("Search genres").foregroundStyle(Color.inkSecondary))
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
             let groups = GenrePicks.groups(matching: search)

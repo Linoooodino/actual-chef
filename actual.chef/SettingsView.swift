@@ -26,7 +26,7 @@ struct SettingsView: View {
         Form {
             Group {
                 Section("Chef") {
-                    TextField("Your name", text: $name)
+                    TextField("Your name", text: $name, prompt: Text("Your name").foregroundStyle(Color.inkSecondary))
                     Picker("Cooking level", selection: $level) {
                         ForEach(cookingLevels, id: \.self) { Text($0) }
                     }
@@ -43,7 +43,7 @@ struct SettingsView: View {
                     }
                 }
                 Section("Kitchen") {
-                    TextField("Kitchen name", text: $kitchenName)
+                    TextField("Kitchen name", text: $kitchenName, prompt: Text("Kitchen name").foregroundStyle(Color.inkSecondary))
                     Picker("Coaching", selection: $coaching) {
                         ForEach(coachingStyles, id: \.self) { Text($0) }
                     }

@@ -514,11 +514,11 @@ struct PlanMealView: View {
             Form {
                 Group {
                     Section("Meal") {
-                        TextField("What will you cook?", text: $title)
+                        TextField("What will you cook?", text: $title, prompt: Text("What will you cook?").foregroundStyle(Color.inkSecondary))
                         DatePicker("When", selection: $date, in: Date.now..., displayedComponents: [.date, .hourAndMinute])
                     }
                     Section {
-                        TextField("Ingredients or steps (optional)", text: $stepsText, axis: .vertical)
+                        TextField("Ingredients or steps (optional)", text: $stepsText, prompt: Text("Ingredients or steps (optional)").foregroundStyle(Color.inkSecondary), axis: .vertical)
                             .lineLimit(2...6)
                     } header: {
                         Text("Notes")

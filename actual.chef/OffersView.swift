@@ -162,7 +162,7 @@ struct LeafletReviewView: View {
                         ForEach($rows) { $row in
                             VStack(alignment: .leading, spacing: 6) {
                                 Toggle(isOn: $row.include) {
-                                    TextField("Product, as in the leaflet", text: $row.product)
+                                    TextField("Product, as in the leaflet", text: $row.product, prompt: Text("Product, as in the leaflet").foregroundStyle(Color.inkSecondary))
                                         .font(.subheadline.weight(.semibold))
                                 }
                                 if row.include {
