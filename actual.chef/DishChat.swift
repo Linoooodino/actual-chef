@@ -84,4 +84,90 @@ enum DishChat {
     private static func same(_ a: String, _ b: String) -> Bool {
         a.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(b.trimmingCharacters(in: .whitespaces)) == .orderedSame
     }
+
+    // MARK: - Chat list
+
+    /// One row in the Dishes list: a journal meal or a planned meal.
+    struct Row: Identifiable {
+        enum Dish {
+            case meal(Meal)
+            case plan(ProjectPlan)
+        }
+
+        let dish: Dish
+        let id: PersistentIdentifier
+        let title: String
+        let lastActivity: Date
+        let preview: String
+        /// Friends' average stars, or nil when nobody rated it.
+        let friendsAverage: Double?
+        /// Dish name, friends and everything said, for search.
+        let searchText: String
+        let messageCount: Int
+
+        var isPlan: Bool { if case .plan = dish { true } else { false } }
+        var photo: Data? { if case .meal(let meal) = dish { meal.photo } else { nil } }
+    }
+
+    static func row(for meal: Meal) -> Row {
+        let items = items(messages: meal.messages, ratings: meal.ratings)
+        let average = meal.ratings.isEmpty ? nil
+            : Double(meal.ratings.map(\.stars).reduce(0, +)) / Double(meal.ratings.count)
+        return Row(dish: .meal(meal), id: meal.persistentModelID, title: meal.title,
+                   lastActivity: lastActivity(dishDate: meal.date, items: items),
+                   preview: preview(items: items, cookedWith: meal.cookedWith), friendsAverage: average,
+                   searchText: searchText(title: meal.title, cookedWith: meal.cookedWith, items: items),
+                   messageCount: meal.messages.count)
+    }
+
+    static func row(for plan: ProjectPlan) -> Row {
+        let items = items(messages: plan.messages)
+        return Row(dish: .plan(plan), id: plan.persistentModelID, title: plan.title,
+                   lastActivity: lastActivity(dishDate: plan.date, items: items),
+                   preview: preview(items: items, cookedWith: plan.cookedWith), friendsAverage: nil,
+                   searchText: searchText(title: plan.title, cookedWith: plan.cookedWith, items: items),
+                   messageCount: plan.messages.count)
+    }
+
+    /// Every meal and plan once, newest activity first.
+    static func rows(meals: [Meal], plans: [ProjectPlan]) -> [Row] {
+        (meals.map(row(for:)) + plans.map(row(for:))).sorted { $0.lastActivity > $1.lastActivity }
+    }
+
+    /// Rows whose dish, friends or messages contain every word you typed.
+    static func filter(_ rows: [Row], search: String) -> [Row] {
+        let words = search.split(separator: " ").map(String.init)
+        guard !words.isEmpty else { return rows }
+        return rows.filter { row in words.allSatisfy { row.searchText.localizedStandardContains($0) } }
+    }
+
+    private static func searchText(title: String, cookedWith: [String], items: [Item]) -> String {
+        ([title] + cookedWith + items.flatMap { [$0.author, $0.text] }).joined(separator: " ")
+    }
+
+    /// "Today", "Tomorrow", "Yesterday", a weekday within the week around today, otherwise "29 Dec".
+    static func dayText(_ date: Date, now: Date = .now, calendar: Calendar = .current) -> String {
+        if calendar.isDate(date, inSameDayAs: now) { return "Today" }
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now),
+                                           to: calendar.startOfDay(for: date)).day ?? 0
+        if days == 1 { return "Tomorrow" }
+        if days == -1 { return "Yesterday" }
+        if abs(days) < 7 { return date.formatted(.dateTime.weekday(.abbreviated)) }
+        return date.formatted(.dateTime.day().month(.abbreviated))
+    }
+
+    /// Deletes only the messages. The dish, its photo and the friends' ratings stay.
+    static func clearChat(_ row: Row, in context: ModelContext) {
+        switch row.dish {
+        case .meal(let meal):
+            let messages = meal.messages
+            meal.messages = []
+            messages.forEach(context.delete)
+        case .plan(let plan):
+            let messages = plan.messages
+            plan.messages = []
+            messages.forEach(context.delete)
+        }
+    }
 }
+

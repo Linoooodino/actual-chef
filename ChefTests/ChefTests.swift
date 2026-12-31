@@ -108,6 +108,7 @@ struct DataTests {
         #expect(try context.fetchCount(FetchDescriptor<PantryItem>()) == 7)
         #expect(try context.fetchCount(FetchDescriptor<ShoppingItem>()) == 4)
         #expect(try context.fetchCount(FetchDescriptor<FriendRating>()) == 3)
+        #expect(try context.fetchCount(FetchDescriptor<ProjectMessage>()) == 2)
     }
 
     @Test func deletingAMealDeletesItsRatings() throws {
@@ -850,5 +851,63 @@ struct DishChatTests {
         let chatty = DishChat.lastActivity(dishDate: at(0), items: [DishChat.Item(author: "Mia", date: at(200), text: "Hi")])
         let quiet = DishChat.lastActivity(dishDate: at(50), items: [])
         #expect([quiet, planned, chatty].sorted(by: >) == [chatty, planned, quiet])
+    }
+}
+
+@MainActor
+struct DishChatListTests {
+    @Test func everyDishOnceNewestFirst() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        SampleData.insert(into: context)
+        let meals = try context.fetch(FetchDescriptor<Meal>())
+        let plans = try context.fetch(FetchDescriptor<ProjectPlan>())
+        let rows = DishChat.rows(meals: meals, plans: plans)
+
+        #expect(rows.count == meals.count + plans.count)
+        #expect(Set(rows.map(\.id)).count == rows.count)
+        #expect(rows.map(\.lastActivity) == rows.map(\.lastActivity).sorted(by: >))
+    }
+
+    @Test func searchFindsDishFriendAndMessage() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        SampleData.insert(into: context)
+        let rows = DishChat.rows(meals: try context.fetch(FetchDescriptor<Meal>()),
+                                 plans: try context.fetch(FetchDescriptor<ProjectPlan>()))
+
+        #expect(DishChat.filter(rows, search: "pizza").map(\.title) == ["Homemade Pizza"])
+        #expect(DishChat.filter(rows, search: "basil brings").map(\.title) == ["Homemade Pizza"])
+        #expect(DishChat.filter(rows, search: "sam").map(\.title).sorted() == ["Chickpea Curry", "Homemade Pizza"])
+        #expect(DishChat.filter(rows, search: "  ").count == rows.count)
+        #expect(DishChat.filter(rows, search: "lasagne").isEmpty)
+    }
+
+    @Test func clearChatKeepsDishAndRatings() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        SampleData.insert(into: context)
+        let pasta = try #require(try context.fetch(FetchDescriptor<Meal>()).first { $0.title.contains("Pasta") })
+
+        DishChat.clearChat(DishChat.row(for: pasta), in: context)
+        try context.save()
+
+        #expect(pasta.messages.isEmpty)
+        #expect(pasta.ratings.count == 1)
+        #expect(pasta.photo != nil)
+        #expect(try context.fetchCount(FetchDescriptor<Meal>()) == 3)
+        #expect(try context.fetchCount(FetchDescriptor<ProjectMessage>()) == 1)   // the pizza chat is untouched
+    }
+
+    @Test func daysReadLikeMessages() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Europe/Berlin"))
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 20)))
+        func day(_ offset: Int) -> Date { calendar.date(byAdding: .day, value: offset, to: now) ?? now }
+
+        #expect(DishChat.dayText(day(0), now: now, calendar: calendar) == "Today")
+        #expect(DishChat.dayText(day(1), now: now, calendar: calendar) == "Tomorrow")
+        #expect(DishChat.dayText(day(-1), now: now, calendar: calendar) == "Yesterday")
+        #expect(DishChat.dayText(day(-20), now: now, calendar: calendar) != "Yesterday")
     }
 }

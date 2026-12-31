@@ -52,12 +52,23 @@ enum SampleData {
 
         [pasta, curry, pancakes].forEach(context.insert)
 
+        // Demo chats for the Friends tab (only from this "sample data" button, never made up for real dishes).
+        pasta.cookedWith = ["Mia"]
+        let garlic = ProjectMessage(text: "More garlic next time?", date: .now.addingTimeInterval(-2 * day + 3 * 3600))
+        context.insert(garlic)
+        pasta.messages = [garlic]
+
         // Planned meals for the next days, shown in Journal > History.
         let calendar = Calendar.current
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: .now) ?? .now
         let inThreeDays = calendar.date(byAdding: .day, value: 3, to: .now) ?? .now
-        context.insert(ProjectPlan(title: "Homemade Pizza", date: JournalCalendar.dinnerTime(on: tomorrow),
-                                   steps: [PlanStep(text: "Dough"), PlanStep(text: "Tomato sauce"), PlanStep(text: "Mozzarella")]))
+        let pizza = ProjectPlan(title: "Homemade Pizza", date: JournalCalendar.dinnerTime(on: tomorrow),
+                                steps: [PlanStep(text: "Dough"), PlanStep(text: "Tomato sauce"), PlanStep(text: "Mozzarella")])
+        context.insert(pizza)
+        pizza.cookedWith = ["Mia", "Sam"]
+        let basil = ProjectMessage(text: "Who brings basil?", date: .now.addingTimeInterval(-3600))
+        context.insert(basil)
+        pizza.messages = [basil]
         context.insert(ProjectPlan(title: "Sushi night with Mia", date: JournalCalendar.dinnerTime(on: inThreeDays)))
 
         let pantry: [PantryItem] = [

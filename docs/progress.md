@@ -1,5 +1,10 @@
 # Progress (newest first)
 
+## Session, 31 December 2026 (night)
+- Done: Friends stage 2. Friends tab has Dishes | People. Dishes lists every meal and plan once, newest activity first, with photo, day, last message or rating, friends' average or "Planned". Search finds dish names, friends and message text. Swipe "Clear chat" asks first and keeps the dish and ratings. (+) opens a dish's chat or adds a rating. Tapping a dish opens a read-only chat (writing comes in stage 3). Demo chats in the sample data. 115 tests pass.
+- Works on the phone: not checked yet.
+- Next: paint colours stages 1 and 2, then Friends stage 3.
+
 ## Session, 31 December 2026 (evening)
 - Done: Friends chats stage 1 (data only, nothing new on screen). New `ProjectMessage` (text, date, author, photo, meal or plan). Meals and plans have `cookedWith` and `messages` (deleting a dish deletes its messages). "I cooked it" now moves the chat and friends to the journal entry before deleting the plan (`DishChat.journal`). Rules for the chat list in `DishChat.swift`: newest activity, second line, "waiting for". 111 tests pass.
 - Also today: chrome icon and moving chrome hat on the starting screen, quote readable 3 s, music stage 1 (grouped genres, YouTube Music, music button in cooking and shopping mode), voice works on silent, centred "How much?" card, amounts and auto-sorting in At home.
