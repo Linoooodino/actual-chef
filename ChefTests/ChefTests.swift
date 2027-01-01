@@ -514,7 +514,7 @@ struct AtHomeTests {
 
     @Test func estimatedDatesAreCautiousAndMarked() {
         let milk = PantryLogic.makeItem(name: "Milk", place: "Fridge", now: jan1)
-        #expect(days(milk.bestBy) == 4)
+        #expect(days(milk.bestBy) == 7)      // unopened, from the list of 750 foods
         #expect(milk.bestByIsGuess)
         #expect(milk.icon == "🥛")
         // Raw meat in the fridge only gets a day; frozen keeps much longer.
@@ -1520,5 +1520,46 @@ struct DishMusicTests {
 
     @Test func nonsenseSuggestsNothing() {
         #expect(GroceryCatalog.search("unicorn dust").isEmpty)
+    }
+}
+
+@MainActor struct ShelfLifeTests {
+    @Test func listHas750FoodsWithNoDoubleNames() {
+        #expect(ShelfLife.all.count == 750)
+        let names = ShelfLife.all.map { $0.name.lowercased() }
+        #expect(Set(names).count == names.count)
+    }
+
+    @Test func everyShopFoodIsFound() {
+        let missing = GroceryCatalog.categories
+            .filter { $0.name != "Household" }
+            .flatMap(\.items)
+            .map(\.name)
+            .filter { ShelfLife.find($0) == nil }
+        #expect(missing.isEmpty, "Not in the list: \(missing)")
+    }
+
+    @Test func fridgeDays() {
+        #expect(PantryLogic.estimatedDays(for: "Minced meat", place: "Fridge") == 1)
+        #expect(PantryLogic.estimatedDays(for: "organic eggs", place: "Fridge") == 21)
+        #expect(PantryLogic.estimatedDays(for: "Cherry tomato", place: "Fridge") == 5)
+        #expect(PantryLogic.estimatedDays(for: "Sirloin steak", place: "Fridge") == 3)
+        #expect(PantryLogic.estimatedDays(for: "Zucchini", place: "Fridge") == 4)
+        #expect(PantryLogic.estimatedDays(for: "Crème fraîche", place: "Fridge") == 21)
+    }
+
+    @Test func shelfDays() {
+        #expect(PantryLogic.estimatedDays(for: "Canned tuna", place: "Shelf") == 1095)
+        #expect(PantryLogic.estimatedDays(for: "Salt", place: "Shelf") == nil)
+        #expect(PantryLogic.estimatedDays(for: "Chicken", place: "Shelf") == 1)
+    }
+
+    @Test func freezerDays() {
+        #expect(PantryLogic.estimatedDays(for: "Minced meat", place: "Freezer") == 90)
+    }
+
+    @Test func unknownFoodsFindNothing() {
+        #expect(ShelfLife.find("Grandma's jam") == nil)
+        #expect(ShelfLife.find("Unicorn dust") == nil)
     }
 }

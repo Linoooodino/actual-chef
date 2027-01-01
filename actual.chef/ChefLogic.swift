@@ -738,30 +738,17 @@ extension PantryLogic {
     /// A cautious guess for how long food usually keeps, by food type and place.
     /// Deliberately on the short side, and `nil` when we don't know: it's a reminder, never a safety promise.
     static func estimatedDays(for name: String, place: String) -> Int? {
-        let key = name.lowercased()
         let category = GroceryCatalog.category(for: name)
         if category == "Household" { return nil }
 
+        // The list of 750 foods first. A nil from it is meant: salt keeps for years, and some foods
+        // shouldn't be frozen, so they get no date.
+        if let food = ShelfLife.find(name) { return food.days(in: place) }
+
+        // Foods the list doesn't know: a cautious rule by food type.
         if place == "Freezer" {
             return ["Meat & Fish"].contains(category) ? 60 : 90
         }
-
-        // Specific foods first, where the general rule would be too long or too short.
-        let fridge: [String: Int] = [
-            "milk": 4, "oat milk": 5, "cream": 4, "yogurt": 7, "eggs": 14, "butter": 21,
-            "cheese": 10, "parmesan": 21, "mozzarella": 3, "fresh basil": 3, "salad": 3, "berries": 3,
-            "mushrooms": 3, "avocado": 3, "chicken": 1, "minced meat": 1, "steak": 2, "salmon": 1,
-            "shrimp": 1, "bacon": 5, "tofu": 4, "tomatoes": 5, "peppers": 7, "carrots": 14, "lemons": 14,
-            "apples": 14, "orange juice": 5, "bread": 3, "rolls": 2, "croissants": 2, "wraps": 7,
-        ]
-        let shelf: [String: Int] = [
-            "bread": 3, "baguette": 1, "rolls": 1, "croissants": 1, "toast": 5, "bananas": 4,
-            "potatoes": 14, "onions": 21, "garlic": 21, "tomatoes": 4, "avocado": 3, "apples": 7,
-            "milk": 1, "oat milk": 1, "eggs": 7,
-        ]
-        if place == "Fridge", let days = fridge[key] { return days }
-        if place == "Shelf", let days = shelf[key] { return days }
-
         switch (category, place) {
         case ("Meat & Fish", _): return 1
         case ("Dairy & Eggs", _): return 4

@@ -1,5 +1,11 @@
 # Progress (newest first)
 
+## 1 January 2027: Real best-by dates, smoother Today card, beige music note
+- At home guesses dates from the new list of 750 foods (`ShelfLife.swift`, numbers unchanged). Milk 7 days, minced meat 1, apples 5 weeks, pasta 2 years, salt no date. Foods not on the list still use the cautious rules by food type. Guessed dates keep their "~", and food that already has a date isn't touched.
+- Tests: 750 foods with no double names, every shop food (except Household) is found, and the fridge, shelf and freezer examples.
+- Today card: the whole Cook screen darkens and eases back a little. Tap anywhere outside the card to close it. The motion is smoother.
+- The music note in Cook is now the same beige as the mic and the chef badge.
+
 ## 1 January 2027: Today drawer cleaned up
 - The Today card is now solid (nothing shows through while you drag) and only as tall as what's on today.
 - The pill no longer fades into the header, so no overlapping text. The date stays on one line.

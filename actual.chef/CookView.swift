@@ -143,6 +143,7 @@ struct CookView: View {
             // The music for this dish, always in the same place.
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Music", systemImage: maker.mix.isEmpty ? "music.note" : "music.note.list") { showsMusic = true }
+                    .foregroundStyle(Mode.cook.color)     // the same beige as the mic and the chef badge
                     .accessibilityHint(maker.mix.isEmpty ? "Make a playlist for your dish" : "Your playlist is ready")
             }
         }
@@ -176,6 +177,9 @@ struct CookView: View {
                 todayHandle
             }
         }
+        // Cook eases back and darkens while today's card is up.
+        .scaleEffect(1 - 0.04 * todayProgress, anchor: .top)
+        .overlay { todayDimming }
         .overlay { todayDrawer }
         .sensoryFeedback(.impact(weight: .medium), trigger: showsToday)
         .fullScreenCover(isPresented: $isCooking) {
@@ -318,21 +322,35 @@ struct CookView: View {
     /// Today's drawer. Closed, only the "Today: …" pill shows at the bottom of Cook. Swipe it up and a solid
     /// card rises with your finger from the bottom edge; let go and it springs open or shut, depending on
     /// how far and how fast you swiped. Drag anywhere on the card to close it again.
-    private var todayDrawer: some View {
+    /// Where the card is: 0 = hidden below, grows as it rises. Pulled higher than open it only gives
+    /// a little, like rubber.
+    private var todayOffset: CGFloat {
         let hidden = drawerHeight + 24
         let raw = (showsToday ? 0 : hidden) + todayDrag
-        // Pulled higher than open it only gives a little, like rubber.
-        let offset = raw < 0 ? raw * 0.12 : min(raw, hidden)
-        let progress = min(1, max(0, 1 - offset / hidden))
+        return raw < 0 ? raw * 0.12 : min(raw, hidden)
+    }
+
+    /// 0 closed … 1 open; drives the darkening and the card together, so they always move as one.
+    private var todayProgress: CGFloat { min(1, max(0, 1 - todayOffset / (drawerHeight + 24))) }
+
+    /// Darkens all of Cook behind the card. Tapping anywhere outside the card closes it.
+    @ViewBuilder private var todayDimming: some View {
+        if todayProgress > 0 {
+            Color.black.opacity(0.5 * todayProgress)
+                .ignoresSafeArea()
+                .contentShape(.rect)
+                .onTapGesture { setToday(false) }
+                .gesture(todayDragGesture)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var todayDrawer: some View {
+        let offset = todayOffset
+        let progress = todayProgress
 
         return ZStack(alignment: .bottom) {
-            if progress > 0 {
-                // Cook dims behind the open card; tap it to close.
-                Color.black.opacity(0.35 * progress)
-                    .contentShape(.rect)
-                    .onTapGesture { setToday(false) }
-                    .accessibilityHidden(true)
-            }
+            Color.clear
             todayPanel
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { drawerHeight = $0 }
                 .offset(y: offset)
@@ -356,7 +374,7 @@ struct CookView: View {
     }
 
     private func setToday(_ open: Bool) {
-        withAnimation(.spring(duration: 0.45, bounce: 0.22)) {
+        withAnimation(.smooth(duration: 0.42, extraBounce: 0.08)) {
             showsToday = open
             todayDrag = 0
         }
