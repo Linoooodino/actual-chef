@@ -1050,3 +1050,28 @@ struct DishChatWritingTests {
         #expect(meal.cookedWith == ["Mia"])
     }
 }
+
+// MARK: - Swiping between tabs
+
+@MainActor
+struct TabPagingTests {
+    @Test func neighboursStopAtTheEnds() {
+        #expect(TabPaging.neighbour(of: .cook, step: 1) == .shop)
+        #expect(TabPaging.neighbour(of: .cook, step: -1) == nil)
+        #expect(TabPaging.neighbour(of: .friends, step: 1) == nil)
+        #expect(TabPaging.neighbour(of: .journal, step: -1) == .shop)
+    }
+
+    @Test func screenFollowsTheFingerButOnlyStretchesAtTheEnds() {
+        #expect(TabPaging.offset(for: -120, hasNeighbour: true) == -120)
+        #expect(TabPaging.offset(for: 100, hasNeighbour: false) == 20)
+    }
+
+    @Test func farEnoughOrAFlickChangesTab() {
+        #expect(TabPaging.decision(translation: -200, velocity: 0, width: 400) == 1)
+        #expect(TabPaging.decision(translation: 200, velocity: 0, width: 400) == -1)
+        #expect(TabPaging.decision(translation: -60, velocity: 0, width: 400) == 0)
+        #expect(TabPaging.decision(translation: -40, velocity: -1200, width: 400) == 1)
+        #expect(TabPaging.decision(translation: -150, velocity: 900, width: 400) == 0)    // flicked back: stays
+    }
+}
