@@ -1,5 +1,10 @@
 # Progress (newest first)
 
+## 2027-01-01 – New Kintsugi icon
+
+- `AppIcon-Kintsugi` and `IconKintsugi` replaced with the pictures from ChefKintsugiIcon.zip: a solid clay hat mended with gold seams. Brown on cream in light mode, pale stone on black in dark mode. Same names, so no code changes.
+- The starting screen still shows the gold hat for Kintsugi.
+
 ## 2027-01-01 – Clay icon renamed Glaze, follows the colour theme
 
 - iOS can only switch to Home Screen icons that are built into the app, so there are now 12 Glaze icons, one per colour theme (`AppIcon-Glaze-I` … `-T`, light and dark, plus `IconGlaze-<ID>` picker pictures). `AppIcon-Clay` and `IconClay` were removed.
