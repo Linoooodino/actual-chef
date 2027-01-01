@@ -1,5 +1,10 @@
 # Progress (newest first)
 
+## 1 January 2027: Today drawer cleaned up
+- The Today card is now solid (nothing shows through while you drag) and only as tall as what's on today.
+- The pill no longer fades into the header, so no overlapping text. The date stays on one line.
+- You can drag anywhere on the card to close it. Tap the dimmed Cook, or the "Today" header, to close too. A short flick up on the pill opens it.
+
 ## 1 January 2027: Today drawer swipes up from the bottom of Cook
 - The "Today: …" handle now sits at the bottom of Cook. Swipe it up and the Today panel rises with your finger, gives a little at the ends like rubber, and springs open or shut depending on how far and fast you swiped. You feel a tap when it settles.
 - Cook dims behind it. Swipe the header down, tap the dimmed part, or tap the header to close. The pull-down version is gone.
