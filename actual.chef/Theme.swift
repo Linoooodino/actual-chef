@@ -28,8 +28,8 @@ enum Mode: String, CaseIterable, Identifiable {
     static let tabs: [Mode] = Mode.allCases
 }
 
-/// The tab's painted wall in the chosen theme. With "Brushed glaze" on, a brushed glaze texture
-/// and fine gold seams go on top; with it off, the plain matte limewash.
+/// The tab's painted wall in the chosen theme. "Brushed glaze" adds the brushed texture, limewash
+/// and grain; off means flat colour with no texture at all. "Kintsugi" adds the gold seams on its own.
 struct PaintedWall: View {
     let mode: Mode
     private var store: ThemeStore { .shared }
@@ -39,13 +39,15 @@ struct PaintedWall: View {
             .overlay {
                 if store.isBrushed {
                     Image("Brushed\(mode.title)").resizable().scaledToFill().blendMode(.softLight)
-                } else {
-                    Image("PaintWash").resizable().scaledToFill().blendMode(.softLight)
                 }
             }
-            .overlay { Image("PaintGrain").resizable(resizingMode: .tile).blendMode(.softLight) }
             .overlay {
-                if store.isBrushed { Image("Seam\(mode.title)").resizable().scaledToFill() }
+                if store.isBrushed {
+                    Image("PaintGrain").resizable(resizingMode: .tile).blendMode(.softLight)
+                }
+            }
+            .overlay {
+                if store.showsKintsugi { Image("Seam\(mode.title)").resizable().scaledToFill() }
             }
             .compositingGroup()
             .clipped()

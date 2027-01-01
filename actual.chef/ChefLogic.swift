@@ -122,6 +122,20 @@ enum GenrePicks {
         return (known + unknown).joined(separator: ",")
     }
 
+    /// Likes (or unlikes) every genre of one group at once, keeping list order.
+    static func settingAll(_ group: GenreGroup, to isOn: Bool, in saved: String) -> String {
+        let picked = isOn ? set(from: saved).union(group.genres) : set(from: saved).subtracting(group.genres)
+        let known = allGenres.filter(picked.contains)
+        let unknown = picked.subtracting(allGenres).sorted()
+        return (known + unknown).joined(separator: ",")
+    }
+
+    /// "3 of 8 liked" under a group's heading.
+    static func likedCount(in group: GenreGroup, saved: String) -> Int {
+        let picked = set(from: saved)
+        return group.genres.filter(picked.contains).count
+    }
+
     /// Groups with only the genres matching the search (or a whole group if its name matches).
     static func groups(matching search: String) -> [GenreGroup] {
         let text = search.trimmingCharacters(in: .whitespaces)

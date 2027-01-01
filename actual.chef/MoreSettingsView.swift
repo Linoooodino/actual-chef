@@ -39,9 +39,13 @@ struct MoreSettingsView: View {
                 }
                 Section {
                     Toggle("Brushed glaze", isOn: $store.isBrushed.animation())
+                    Toggle("Kintsugi", isOn: $store.showsKintsugi.animation())
+                } header: {
+                    Text("Walls")
                 } footer: {
-                    Text("A brushed glaze with fine gold seams on the walls. Off gives plain matte paint.")
+                    Text("Brushed glaze gives the walls a brushed texture; off means flat colour with no texture. Kintsugi adds fine gold seams.")
                 }
+                MusicPlayTest()
             }
             .listRowBackground(Color.paintCard)
         }

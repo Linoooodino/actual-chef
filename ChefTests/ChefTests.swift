@@ -1241,3 +1241,33 @@ struct ColourThemeTests {
         #expect(ChefAppearance.dark.colorScheme == .dark)
     }
 }
+
+// MARK: - Genre headings and tab fade
+
+struct GenreHeadingTests {
+    @Test func likeAllAddsEveryGenreOfTheGroupOnce() throws {
+        let group = try #require(genreGroups.first)
+        let saved = GenrePicks.settingAll(group, to: true, in: group.genres[0])
+        #expect(GenrePicks.likedCount(in: group, saved: saved) == group.genres.count)
+        let items: [String] = saved.split(separator: ",").map(String.init)
+        #expect(items.count == Set(items).count)
+    }
+
+    @Test func unlikeAllKeepsOtherGroups() throws {
+        let first = try #require(genreGroups.first)
+        let other = try #require(genreGroups.last)
+        let saved = GenrePicks.settingAll(first, to: true, in: other.genres[0])
+        let cleared = GenrePicks.settingAll(first, to: false, in: saved)
+        #expect(GenrePicks.likedCount(in: first, saved: cleared) == 0)
+        #expect(GenrePicks.set(from: cleared) == [other.genres[0]])
+    }
+}
+
+struct TabFadeTests {
+    @Test func contentFadesAsItSlides() {
+        #expect(TabPaging.fade(offset: 0, width: 400) == 1)
+        #expect(abs(TabPaging.fade(offset: -400, width: 400) - 0.35) < 0.001)
+        #expect(TabPaging.fade(offset: 200, width: 400) > TabPaging.fade(offset: 400, width: 400))
+        #expect(TabPaging.fade(offset: 900, width: 400) >= 0.35)
+    }
+}

@@ -115,6 +115,11 @@ struct ChefTheme: Identifiable, Equatable {
         didSet { UserDefaults.standard.set(isBrushed, forKey: "brushedGlaze") }
     }
 
+    /// The gold kintsugi seams, separate from the glaze.
+    var showsKintsugi: Bool = UserDefaults.standard.object(forKey: "kintsugi") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(showsKintsugi, forKey: "kintsugi") }
+    }
+
     var theme: ChefTheme { ChefTheme.with(id: themeID) }
 }
 

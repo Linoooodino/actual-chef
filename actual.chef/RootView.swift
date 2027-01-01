@@ -58,6 +58,8 @@ struct MainView: View {
     /// How far the current tab screen is pulled sideways while you swipe.
     @State private var pager = TabPager()
 
+    @Environment(\.accessibilityReduceMotion) fileprivate var reduceMotion
+    @Environment(\.layoutDirection) fileprivate var layoutDirection
     var body: some View {
         TabView(selection: $tab) {
             ForEach(Mode.tabs) { mode in
@@ -71,6 +73,8 @@ struct MainView: View {
         }
         .environment(pager)
         .tint((Mode(rawValue: tab) ?? .cook).color)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pager.width = $0 }
+        .onChange(of: tab) { old, new in slideIn(from: old, to: new) }
         .onAppear {
             // A hidden tab may still be saved from an earlier version.
             if !Mode.tabs.contains(where: { $0.rawValue == tab }) { tab = Mode.cook.rawValue }
@@ -78,9 +82,41 @@ struct MainView: View {
     }
 }
 
+extension MainView {
+    /// A tab tapped in the tab bar slides in a little from its side and fades in, instead of just appearing.
+    fileprivate func slideIn(from old: String, to new: String) {
+        if pager.isSwiping { pager.isSwiping = false; return }     // the swipe animates itself
+        guard !reduceMotion,
+              let from = Mode.tabs.firstIndex(where: { $0.rawValue == old }),
+              let to = Mode.tabs.firstIndex(where: { $0.rawValue == new }) else { return }
+        let side: CGFloat = (to > from) == (layoutDirection == .leftToRight) ? 1 : -1
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) {
+            pager.offset = side * pager.width * 0.25
+            pager.tapFade = 0
+        }
+        Task { @MainActor in
+            withAnimation(.smooth(duration: 0.3)) {
+                pager.offset = 0
+                pager.tapFade = 1
+            }
+        }
+    }
+}
+
 /// Shared between the swipe and the tab screens: the sideways pull in points (negative = towards the next tab).
 @Observable final class TabPager {
     var offset: CGFloat = 0
+    /// The screen width, for turning the pull into a fade.
+    var width: CGFloat = 400
+    /// Extra fade for a tab tapped in the tab bar (0 = hidden, 1 = fully there).
+    var tapFade: Double = 1
+    /// Set by the swipe, so the tab-bar animation doesn't run on top of it.
+    var isSwiping = false
+
+    /// How visible the current tab's content is: it fades as it slides away and back in as it arrives.
+    var fade: Double { TabPaging.fade(offset: offset, width: width) * tapFade }
 }
 
 /// The painted wall of the tab you're swiping towards, sitting right beside the moving screen.
@@ -119,6 +155,12 @@ enum TabPaging {
         hasNeighbour ? translation : translation * 0.2
     }
 
+    /// Content fades to 35 % as it slides a whole screen away.
+    static func fade(offset: CGFloat, width: CGFloat) -> Double {
+        guard width > 0 else { return 1 }
+        return 1 - Double(min(abs(offset) / width, 1)) * 0.65
+    }
+
     /// On release: +1 next, -1 previous, 0 spring back. Far enough (40 % of the screen) or a quick flick.
     static func decision(translation: CGFloat, velocity: CGFloat, width: CGFloat) -> Int {
         let projected = translation + velocity * 0.1
@@ -141,6 +183,8 @@ struct ModeScreen: View {
 
     var body: some View {
         content
+            // Fades as it slides away and back in as it arrives; the wall behind stays solid.
+            .opacity(tab == mode.rawValue ? (pager?.fade ?? 1) : 1)
             // Always the whole screen, so the wall never shrinks to narrow content (it did on Cook).
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .scrollContentBackground(.hidden)
@@ -174,6 +218,7 @@ struct ModeScreen: View {
         }
         swipes += 1
         guard let pager, !reduceMotion else {
+            pager?.isSwiping = true
             tab = next.rawValue
             return
         }
@@ -182,6 +227,7 @@ struct ModeScreen: View {
         var instant = Transaction()
         instant.disablesAnimations = true
         withTransaction(instant) {
+            pager.isSwiping = true
             tab = next.rawValue
             pager.offset += screenStep > 0 ? width : -width
         }

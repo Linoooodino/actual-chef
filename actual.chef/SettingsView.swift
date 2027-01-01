@@ -18,43 +18,28 @@ struct SettingsView: View {
     @AppStorage("coaching") private var coaching = "Hints"
     @State private var addedSamples = false
 
-    private var notOwned: [String] {
-        allGadgets.filter { item in !gadgets.contains { $0.name == item } }
-    }
-
     var body: some View {
         Form {
             Group {
-                Section {
-                    NavigationLink {
-                        MoreSettingsView()
-                    } label: {
-                        Label("More settings", systemImage: "slider.horizontal.3")
-                    }
-                } footer: {
-                    Text("Colour theme, Light or Dark, and the brushed glaze.")
-                }
                 Section("Chef") {
                     TextField("Your name", text: $name, prompt: Text("Your name").foregroundStyle(Color.inkSecondary))
                     Picker("Cooking level", selection: $level) {
                         ForEach(cookingLevels, id: \.self) { Text($0) }
                     }
                 }
-                Section("In your kitchen (swipe to remove)") {
-                    ForEach(gadgets) { Text($0.name) }
-                        .onDelete { offsets in
-                            for index in offsets { context.delete(gadgets[index]) }
-                        }
-                    Menu("Add gadget") {
-                        ForEach(notOwned, id: \.self) { item in
-                            Button(item) { context.insert(Gadget(name: item)) }
-                        }
-                    }
-                }
                 Section("Kitchen") {
                     TextField("Kitchen name", text: $kitchenName, prompt: Text("Kitchen name").foregroundStyle(Color.inkSecondary))
                     Picker("Coaching", selection: $coaching) {
                         ForEach(coachingStyles, id: \.self) { Text($0) }
+                    }
+                    NavigationLink {
+                        GadgetsView()
+                    } label: {
+                        LabeledContent {
+                            Text("\(gadgets.count)")
+                        } label: {
+                            Label("Cooking gadgets", systemImage: "frying.pan")
+                        }
                     }
                 }
                 MusicVoiceSections()
@@ -69,12 +54,61 @@ struct SettingsView: View {
                 } footer: {
                     Text("Fills the Journal and Shop tabs so you can show the app.")
                 }
+                Section {
+                    NavigationLink {
+                        MoreSettingsView()
+                    } label: {
+                        Label("More settings", systemImage: "slider.horizontal.3")
+                    }
+                } footer: {
+                    Text("Colour theme, Light or Dark, glaze, kintsugi and the Apple Music test.")
+                }
             }
             .listRowBackground(Color.paintCard)
         }
         .paintedList(.cook)
         .tint(Mode.cook.color)
         .navigationTitle("Settings")
+    }
+}
+
+/// The gadgets in your kitchen, on their own screen so Settings stays short.
+struct GadgetsView: View {
+    @Environment(\.modelContext) private var context
+    @Query(sort: \Gadget.name) private var gadgets: [Gadget]
+
+    private var notOwned: [String] {
+        allGadgets.filter { item in !gadgets.contains { $0.name == item } }
+    }
+
+    var body: some View {
+        Form {
+            Group {
+                Section {
+                    if gadgets.isEmpty { Text("No gadgets yet.").foregroundStyle(Color.inkSecondary) }
+                    ForEach(gadgets) { Text($0.name) }
+                        .onDelete { offsets in
+                            for index in offsets { context.delete(gadgets[index]) }
+                        }
+                } header: {
+                    Text("In your kitchen")
+                } footer: {
+                    Text("Swipe left to remove one. Chef plans recipes with what you have.")
+                }
+                if !notOwned.isEmpty {
+                    Section("Add") {
+                        ForEach(notOwned, id: \.self) { item in
+                            Button(item, systemImage: "plus.circle") { context.insert(Gadget(name: item)) }
+                        }
+                    }
+                }
+            }
+            .listRowBackground(Color.paintCard)
+        }
+        .paintedList(.cook)
+        .tint(Mode.cook.color)
+        .navigationTitle("Cooking gadgets")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

@@ -1,5 +1,14 @@
 # Progress (newest first)
 
+## 2027-01-01 – Fade-and-slide tabs, tidier Settings, glaze and kintsugi switches, genre headings
+
+- **Tabs:** while you swipe, the screen's content fades as it slides (down to 35 %) and the wall stays solid. The new tab fades in as it glides into place. Tapping a tab in the tab bar now slides it in a quarter of the screen from its side and fades it in (`TabPaging.fade`, `TabPager.tapFade`, `MainView.slideIn`). It's off with Reduce Motion.
+- **Settings order:** Chef, Kitchen (with "Cooking gadgets" as its own screen, `GadgetsView`), Music you cook to, Chef's voice, Demo, and **More settings** last. The Apple Music test moved into More settings.
+- **Walls:** "Brushed glaze" off now means flat colour with no texture at all (no limewash and no grain either). A separate **Kintsugi** switch shows or hides the gold seams (`ThemeStore.showsKintsugi`, saved as "kintsugi").
+- **Genres:** each genre group is a heading you tap to open. It shows "6 subgenres" or "2 of 6 liked". While searching, the matching groups open by themselves. In onboarding each open group has "Like all" / "Unlike all" (`GenrePicks.settingAll`, `likedCount`).
+- The Apple Music play test works on the user's iPhone.
+- Tests: 144 pass.
+
 ## 2027-01-01 – Colour themes stages 1 and 2: 12 themes, More settings, brushed glaze
 
 - **More settings** (Settings → top row): a new screen for extra settings. Later settings go here too.

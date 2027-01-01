@@ -61,7 +61,7 @@ struct OnboardingView: View {
                             }
                         }
                     default:
-                        MusicVoiceSections()
+                        MusicVoiceSections(allowsLikeAll: true)
                     }
                 }
                 .listRowBackground(Color.paintCard)
@@ -120,12 +120,13 @@ struct CheckRow: View {
 
 /// Used in onboarding and in Settings.
 struct MusicVoiceSections: View {
+    /// In onboarding each genre gets "Like all".
+    var allowsLikeAll = false
     @AppStorage("genres") private var genres = ""
     @AppStorage("voice") private var voice = "female"   // "female" or "male"
 
     var body: some View {
-        GenrePicker(genres: $genres)
-        MusicPlayTest()
+        GenrePicker(genres: $genres, allowsLikeAll: allowsLikeAll)
         Section("Chef's voice") {
             Picker("Voice", selection: $voice) {
                 Text("Female").tag("female")
