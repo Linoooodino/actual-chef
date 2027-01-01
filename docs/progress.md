@@ -1,5 +1,23 @@
 # Progress (newest first)
 
+## 2027-01-01 – App icon picker and gold starting screen, both stages, matched to "Prompt for Claude in Xcode: app icon picker and gold starting screen"
+
+- **Stage 1:**
+  - `AppIconChoice.swift` (replaces AppIcons.swift) with `AppIconChoice.current` read from iOS.
+  - Build setting `ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = AppIcon-Gold AppIcon-Kintsugi AppIcon-Clay` on the MyApp target (the target's own block, so Debug and Release).
+  - More settings: **App icon** right under Appearance, with four 62 pt tiles (corner radius 14), and a ring plus checkmark on the chosen one.
+    - A tile is marked only after `setAlternateIconName` succeeds; otherwise it says "Couldn't change the icon".
+    - The section is hidden if `supportsAlternateIcons` is false. The footer text is as in the prompt. VoiceOver reads "Gold icon", selected.
+  - Tests: Chrome's name is nil, the other three differ, every preview picture loads.
+- **Stage 2:**
+  - `SplashView` reads `AppIconChoice.current` once. It shows `LaunchHatGold` + `HatVideo.url(gold:dark:)` (renamed from ChromeVideo) for gold, or the chrome hat and video.
+  - The gold video mask is solid to 80 % of the radius; chrome keeps its mask.
+  - Gold background: #FFFCF6→#EAE1D1 in light mode, #28211B→#060403 in dark mode.
+  - The launch screen is now only `LaunchBackground` (UIImageName and UIImageRespectsSafeAreaInsets removed), so the chrome hat can't flash. The hat fades in over 0.35 s with the gradient.
+  - The quote and its timing are unchanged. Test: all four hat videos are found.
+- If the chrome hat still flashes first on the iPhone, restart it: iOS caches launch screens.
+- Tests: 149 pass.
+
 ## 2027-01-01 – App icons, Siri-like voice feedback, Settings as a sheet
 
 - **App icons** (from ChefIcons.zip): More settings › App icon offers Chrome (main), Gold, Kintsugi and Clay (`AppIcons.swift`, `setAlternateIconName`). The alternate sets are listed in the build setting `ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES`, added by hand to project.xcproj. The gold icons also switch the starting screen to the gold hat (`LaunchHatGold` + `SplashGold-light/-dark.mp4`). iOS's own launch screen can't change per icon, so it still shows the chrome hat for a moment before the gold splash.

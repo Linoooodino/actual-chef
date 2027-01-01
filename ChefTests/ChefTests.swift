@@ -1290,19 +1290,30 @@ struct VoiceFeedbackTests {
     }
 }
 
-struct AppIconTests {
-    @Test func iconNamesMatchTheIconSets() {
-        #expect(ChefIcon.chrome.iconName == nil)
-        #expect(ChefIcon.gold.iconName == "AppIcon-Gold")
-        #expect(ChefIcon(iconName: "AppIcon-Kintsugi") == .kintsugi)
-        #expect(ChefIcon(iconName: nil) == .chrome)
-        #expect(ChefIcon(iconName: "Unknown") == .chrome)
+@MainActor struct AppIconTests {
+    @Test func chromeIsTheMainIconAndTheOthersDiffer() {
+        #expect(AppIconChoice.chrome.iconName == nil)
+        let names: [String] = AppIconChoice.allCases.compactMap(\.iconName)
+        #expect(names.count == 3)
+        #expect(Set(names).count == 3)
+        #expect(names == ["AppIcon-Gold", "AppIcon-Kintsugi", "AppIcon-Clay"])
+    }
+
+    @Test func everyPreviewPictureLoads() {
+        for choice in AppIconChoice.allCases {
+            #expect(UIImage(named: choice.preview) != nil, "\(choice.preview) is missing")
+        }
     }
 
     @Test func goldIconsGetTheGoldHatVideo() {
-        #expect(!ChefIcon.chrome.isGold)
-        #expect(ChefIcon.allCases.filter(\.isGold).count == 3)
-        #expect(ChromeVideo.name(dark: true, gold: true) == "SplashGold-dark")
-        #expect(ChromeVideo.name(dark: false) == "SplashChrome-light")
+        #expect(!AppIconChoice.chrome.isGold)
+        #expect(AppIconChoice.allCases.filter(\.isGold).count == 3)
+        #expect(HatVideo.name(gold: true, dark: true) == "SplashGold-dark")
+        #expect(HatVideo.name(gold: false, dark: false) == "SplashChrome-light")
+        for gold in [true, false] {
+            for dark in [true, false] {
+                #expect(HatVideo.url(gold: gold, dark: dark) != nil)
+            }
+        }
     }
 }

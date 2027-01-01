@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 struct MoreSettingsView: View {
     @AppStorage("appearance") private var appearance = ChefAppearance.system.rawValue
@@ -22,6 +23,9 @@ struct MoreSettingsView: View {
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
+                }
+                if UIApplication.shared.supportsAlternateIcons {
+                    AppIconSection()
                 }
                 Section {
                     LazyVGrid(columns: columns, spacing: 12) {
@@ -45,7 +49,6 @@ struct MoreSettingsView: View {
                 } footer: {
                     Text("Brushed glaze gives the walls a brushed texture; off means flat colour with no texture. Kintsugi adds fine gold seams.")
                 }
-                AppIconPicker()
                 MusicPlayTest()
             }
             .listRowBackground(Color.paintCard)
@@ -54,6 +57,76 @@ struct MoreSettingsView: View {
         .tint(Mode.cook.color)
         .navigationTitle("More settings")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Four icon tiles. The chosen one has a ring and a checkmark. iOS confirms a change with its own message.
+private struct AppIconSection: View {
+    /// What the Home Screen really shows, so the right tile is marked after reopening the app.
+    @State private var chosen = AppIconChoice.current
+    @State private var failed = false
+
+    var body: some View {
+        Section {
+            HStack(alignment: .top) {
+                ForEach(AppIconChoice.allCases) { choice in
+                    Button { Task { await pick(choice) } } label: { tile(choice) }
+                        .buttonStyle(.plain)
+                        .frame(maxWidth: .infinity)
+                        .accessibilityLabel("\(choice.title) icon")
+                        .accessibilityAddTraits(choice == chosen ? [.isButton, .isSelected] : .isButton)
+                }
+            }
+            .padding(.vertical, 4)
+            if failed {
+                Text("Couldn't change the icon").font(.footnote).foregroundStyle(Color.paintWarn)
+            }
+        } header: {
+            Text("App icon")
+        } footer: {
+            Text("The starting screen's hat matches. iPhone confirms the change with a short message.")
+        }
+    }
+
+    private func tile(_ choice: AppIconChoice) -> some View {
+        let isChosen = choice == chosen
+        return VStack(spacing: 6) {
+            Image(choice.preview)
+                .resizable()
+                .scaledToFill()
+                .frame(width: 62, height: 62)
+                .clipShape(.rect(cornerRadius: 14))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 14)
+                        .strokeBorder(isChosen ? Color.primary : Color.primary.opacity(0.15),
+                                      lineWidth: isChosen ? 3 : 1)
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if isChosen {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.title3)
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(Mode.cook.onAccent, Mode.cook.color)
+                            .offset(x: 6, y: 6)
+                    }
+                }
+            Text(choice.title)
+                .font(.caption.weight(isChosen ? .semibold : .regular))
+                .foregroundStyle(Color.primary)
+        }
+    }
+
+    /// Changes the Home Screen icon. The tile is marked only if iOS really changed it.
+    private func pick(_ choice: AppIconChoice) async {
+        guard choice != chosen else { return }
+        do {
+            try await UIApplication.shared.setAlternateIconName(choice.iconName)
+            chosen = choice
+            failed = false
+        } catch {
+            print("Changing the app icon failed:", error)
+            failed = true
+        }
     }
 }
 

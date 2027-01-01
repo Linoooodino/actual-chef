@@ -24,34 +24,37 @@ struct SplashView: View {
     @State private var appeared = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
-    /// The icon picked in More settings; the gold icons get the gold hat.
-    @AppStorage("appIcon") private var appIcon = ChefIcon.chrome.rawValue
-    private var isGold: Bool { (ChefIcon(rawValue: appIcon) ?? .chrome).isGold }
+    /// Read once when the screen is made: the gold icons get the gold hat, video and background.
+    @State private var isGold = AppIconChoice.current.isGold
 
     var body: some View {
         ZStack {
             // Starts as the plain launch-screen colour, then the icon gradient fades in.
             Color("LaunchBackground").ignoresSafeArea()
-            LinearGradient(colors: [Color.splashTop, Color.splashBottom], startPoint: .top, endPoint: .bottom)
+            // The videos are drawn on exactly these colours, so no edge shows around them.
+            LinearGradient(colors: isGold ? [Color.splashGoldTop, Color.splashGoldBottom]
+                                          : [Color.splashTop, Color.splashBottom],
+                           startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
                 .opacity(appeared ? 1 : 0)
 
-            // Same size and exact screen centre as the launch-screen image (LaunchHat),
-            // so the hat doesn't move when iOS hands over to the app.
+            // The launch screen is only the plain colour (iOS can't switch its picture per icon, so it
+            // would flash the chrome hat). The hat fades in here together with the gradient, in the
+            // exact screen centre.
             Image(isGold ? "LaunchHatGold" : "LaunchHat")      // chrome or gold hat, light and dark versions
                 .resizable()
                 .frame(width: 150, height: 174)
                 .overlay {
                     // The moving chrome hat. Its hat is drawn at the same size and place as the still
                     // one underneath, so the switch from the launch screen is seamless.
-                    if !reduceMotion, let video = ChromeVideo.url(dark: colorScheme == .dark, gold: isGold) {
+                    if !reduceMotion, let video = HatVideo.url(gold: isGold, dark: colorScheme == .dark) {
                         LoopingVideo(url: video)
                             .frame(width: 263, height: 263)
-                            .mask(RadialGradient(colors: [.black, .black, .clear], center: .center,
-                                                 startRadius: 0, endRadius: 131))
+                            .mask(videoMask)
                             .id(video)                      // restart when light/dark mode changes
                     }
                 }
+                .opacity(appeared ? 1 : 0)
                 .accessibilityLabel("Chef")
                 .overlay(alignment: .bottom) {
                     quoteView
@@ -63,9 +66,19 @@ struct SplashView: View {
                 .ignoresSafeArea()
         }
         .onAppear {
-            withAnimation(.easeOut(duration: reduceMotion ? 0.2 : Self.fadeIn)) { appeared = true }
+            // Gradient and hat fade in together.
+            withAnimation(.easeOut(duration: 0.35)) { appeared = true }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    /// Round fade around the video. Gold stays solid up to 80 % of the radius, so the still hat
+    /// underneath can't shine through the moving one. Chrome keeps its softer mask.
+    private var videoMask: RadialGradient {
+        let stops: [Gradient.Stop] = isGold
+            ? [.init(color: .black, location: 0), .init(color: .black, location: 0.8), .init(color: .clear, location: 1)]
+            : [.init(color: .black, location: 0), .init(color: .black, location: 0.5), .init(color: .clear, location: 1)]
+        return RadialGradient(stops: stops, center: .center, startRadius: 0, endRadius: 131)
     }
 
     private var quoteView: some View {
@@ -86,13 +99,13 @@ struct SplashView: View {
 }
 
 /// The short hat videos in the app: SplashChrome-light/-dark.mp4 and SplashGold-light/-dark.mp4.
-enum ChromeVideo {
-    static func name(dark: Bool, gold: Bool = false) -> String {
+enum HatVideo {
+    static func name(gold: Bool, dark: Bool) -> String {
         (gold ? "SplashGold" : "SplashChrome") + (dark ? "-dark" : "-light")
     }
 
-    static func url(dark: Bool, gold: Bool = false) -> URL? {
-        Bundle.main.url(forResource: name(dark: dark, gold: gold), withExtension: "mp4")
+    static func url(gold: Bool, dark: Bool) -> URL? {
+        Bundle.main.url(forResource: name(gold: gold, dark: dark), withExtension: "mp4")
     }
 }
 
@@ -129,6 +142,9 @@ struct LoopingVideo: UIViewRepresentable {
 }
 
 extension Color {
+    /// Behind the gold hat: #FFFCF6 → #EAE1D1 in light mode, #28211B → #060403 in dark mode.
+    static let splashGoldTop = Color.adaptive(light: 0xFFFCF6, dark: 0x28211B)
+    static let splashGoldBottom = Color.adaptive(light: 0xEAE1D1, dark: 0x060403)
     static let splashTop = Color(UIColor { $0.userInterfaceStyle == .dark
         ? UIColor(red: 0.137, green: 0.137, blue: 0.153, alpha: 1)   // #232327
         : .white })
