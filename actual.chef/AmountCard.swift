@@ -65,6 +65,12 @@ struct AmountCard: View {
     @AppStorage("units") private var units = UnitSystem.localDefault.rawValue
     let name: String
     var mode: Mode = .shop
+    /// True when changing a food that's already on the list.
+    var editing = false
+    /// Its amount now, shown while editing.
+    var current = ""
+    /// Shown while editing: takes the food off the list.
+    var onRemove: (() -> Void)? = nil
     /// The amount picked ("" for "Just add it"), or nil when cancelled.
     let onDone: (String?) -> Void
     @State private var typed = ""
@@ -83,6 +89,10 @@ struct AmountCard: View {
                     Text(name)
                         .font(.title2.bold())
                         .multilineTextAlignment(.center)
+                    if editing, !current.isEmpty {
+                        Text("On your list: \(AmountText.display(current, in: UnitSystem(rawValue: units) ?? .metric))")
+                            .font(.subheadline.weight(.semibold))
+                    }
                 }
                 .foregroundStyle(mode.onAccent)
                 .frame(maxWidth: .infinity)
@@ -110,7 +120,7 @@ struct AmountCard: View {
                         .textFieldStyle(.roundedBorder)
                         .submitLabel(.done)
                         .onSubmit(addTyped)
-                    Button("Add", action: addTyped)
+                    Button(editing ? "Save" : "Add", action: addTyped)
                         .buttonStyle(.glassProminent)
                         .tint(mode.color)
                         .foregroundStyle(mode.onAccent)
@@ -120,8 +130,12 @@ struct AmountCard: View {
                 HStack {
                     Button("Cancel", role: .cancel) { onDone(nil) }
                     Spacer()
-                    Button("Just add it") { onDone("") }
+                    Button(editing ? "No amount" : "Just add it") { onDone("") }
                         .fontWeight(.semibold)
+                }
+                if let onRemove {
+                    Button("Remove from list", systemImage: "trash", role: .destructive, action: onRemove)
+                        .frame(maxWidth: .infinity)
                 }
             }
             .padding(20)

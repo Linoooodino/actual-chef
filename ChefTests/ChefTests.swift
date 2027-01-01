@@ -1504,3 +1504,21 @@ struct DishMusicTests {
         #expect(found.contains("Tomatoes"))
     }
 }
+
+@MainActor struct TypedFoodSuggestionTests {
+    @Test func misspelledFoodIsSuggested() {
+        let results = GroceryCatalog.search("cherry tomatos").map(\.name)
+        #expect(results.first == "Tomatoes")
+    }
+
+    @Test func normalSearchStillWorks() {
+        let results = GroceryCatalog.search("milk").map(\.name)
+        #expect(results.contains("Milk"))
+        #expect(results.contains("Oat milk"))
+        #expect(Set(results).count == results.count, "no food twice")
+    }
+
+    @Test func nonsenseSuggestsNothing() {
+        #expect(GroceryCatalog.search("unicorn dust").isEmpty)
+    }
+}

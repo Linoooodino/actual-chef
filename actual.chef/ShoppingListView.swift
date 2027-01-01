@@ -23,7 +23,6 @@ struct ShoppingList: View {
     @State private var askingAmount: String?
     @State private var undo: ShoppingActions.Undo?
     @State private var editingAmount: ShoppingItem?
-    @State private var amountText = ""
     @State private var isEditingLayout = false
     @State private var isShopping = false
     @State private var isPickingStore = false
@@ -72,7 +71,10 @@ struct ShoppingList: View {
         // A firm tap when something goes in the basket, a light one when it's added to the list.
         .sensoryFeedback(.impact(weight: .heavy, intensity: 1), trigger: boughtCount)
         .sensoryFeedback(.impact(weight: .light), trigger: addedCount)
-        .amountPrompt(for: $askingAmount) { name, amount in add(name, amount: amount) }
+        .amountPrompt(for: $askingAmount) { name, amount in
+            add(name, amount: amount)
+            search = ""
+        }
         .task(id: undo?.id) {
             // The undo offer disappears after a few seconds.
             guard undo != nil else { return }
@@ -82,12 +84,16 @@ struct ShoppingList: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) { optionsMenu }
         }
-        .alert("Amount", isPresented: Binding(get: { editingAmount != nil }, set: { if !$0 { editingAmount = nil } })) {
-            TextField("e.g. 2× or 500 g", text: $amountText, prompt: Text("e.g. 2× or 500 g").foregroundStyle(Color.inkSecondary))
-            Button("Save") { editingAmount?.amount = amountText.trimmingCharacters(in: .whitespaces) }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(editingAmount?.name ?? "")
+        // Touch and hold a food on the list: "How much?" for that food.
+        .fullScreenCover(item: $editingAmount) { item in
+            AmountCard(name: item.name, editing: true, current: item.amount, onRemove: {
+                editingAmount = nil
+                withAnimation(.snappy) { context.delete(item) }
+            }) { amount in
+                editingAmount = nil
+                if let amount { item.amount = amount }
+            }
+            .presentationBackground(.clear)
         }
         .alert("Paste a list", isPresented: Binding(get: { pasteMessage != nil }, set: { if !$0 { pasteMessage = nil } })) {
             Button("OK") {}
@@ -158,17 +164,9 @@ struct ShoppingList: View {
                     let offers = OfferMatching.current(offersData: offersData)
                     ForEach(section.items) { item in
                         let offer = OfferMatching.offer(for: item.name, chain: offers.chain, in: offers.offers)
-                        ShopTile(name: item.name, amount: item.amount, style: .toBuy, offerChain: offer?.chain) { buy(item) }
-                            .contextMenu {
-                                Button("Change amount", systemImage: "number") {
-                                    amountText = item.amount
-                                    editingAmount = item
-                                }
-                                Button("Remove from list", systemImage: "trash", role: .destructive) {
-                                    context.delete(item)
-                                }
-                            }
-                            .accessibilityHint("Marks as bought")
+                        ShopTile(name: item.name, amount: item.amount, style: .toBuy, offerChain: offer?.chain,
+                                 onLongPress: { editingAmount = item }) { buy(item) }
+                            .accessibilityHint("Marks as bought. Touch and hold to change how much.")
                     }
                 }
             }
@@ -282,16 +280,14 @@ struct ShoppingList: View {
                 if !exact && !typed.name.isEmpty {
                     // Whatever was typed, even if it's not in the catalog.
                     ShopTile(name: typed.name, amount: typed.amount, style: .add) {
-                        // "2 milk" already says how much; otherwise ask.
-                        if typed.amount.isEmpty { askingAmount = typed.name } else { add(trimmedSearch) }
-                        search = ""
+                        // "2 milk" already says how much; otherwise ask (the search clears once you've picked).
+                        if typed.amount.isEmpty { ask(typed.name) } else { add(trimmedSearch); search = "" }
                     }
                 }
                 ForEach(matches) { match in
                     let onList = toBuy.contains { $0.name.caseInsensitiveCompare(match.name) == .orderedSame }
                     ShopTile(name: match.name, amount: typed.amount, style: onList ? .toBuy : .catalog) {
-                        if typed.amount.isEmpty { askingAmount = match.name } else { add(match.name, amount: typed.amount) }
-                        search = ""
+                        if typed.amount.isEmpty { ask(match.name) } else { add(match.name, amount: typed.amount); search = "" }
                     }
                 }
             }
@@ -306,8 +302,9 @@ struct ShoppingList: View {
                 .submitLabel(.done)
                 .onSubmit {
                     guard !trimmedSearch.isEmpty else { return }
-                    add(trimmedSearch)
-                    search = ""
+                    let typed = GroceryInput.parse(trimmedSearch)
+                    // No amount typed: ask "How much?" like a tap on the tile.
+                    if typed.amount.isEmpty { ask(typed.name) } else { add(trimmedSearch); search = "" }
                 }
             if !search.isEmpty {
                 Button("Clear", systemImage: "xmark.circle.fill") { search = "" }
@@ -325,6 +322,12 @@ struct ShoppingList: View {
     // MARK: Actions
 
     /// Adds what was typed ("2 milk"), or brings back a bought item instead of duplicating it.
+    /// Opens "How much?" for a food; the keyboard goes away first so the card has room.
+    private func ask(_ name: String) {
+        searchFocused = false
+        askingAmount = name
+    }
+
     private func add(_ text: String, amount: String? = nil) {
         let parsed = GroceryInput.parse(text)
         withAnimation(.snappy) {
@@ -551,13 +554,28 @@ struct ShopTile: View {
     var large = false
     /// Your chain, when this item is on offer there this week.
     var offerChain: String? = nil
+    /// A long press (e.g. "How much?" for food already on the list). The tap then doesn't also fire.
+    var onLongPress: (() -> Void)? = nil
     let action: () -> Void
+    @State private var longPressed = false
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            if longPressed { longPressed = false; return }
+            action()
+        } label: {
             VStack(spacing: 6) {
                 Group {
-                    if style == .add {
+                    if style == .add, FoodArt.match(name) != nil {
+                        // Typed food with a drawing: show it, with a small plus.
+                        FoodIcon(name: name, size: large ? 72 : 52)
+                            .overlay(alignment: .bottomTrailing) {
+                                Image(systemName: "plus.circle.fill")
+                                    .font(large ? .title2 : .title3)
+                                    .foregroundStyle(Mode.shop.color)
+                                    .background(.background, in: .circle)
+                            }
+                    } else if style == .add {
                         Text("➕").font(.system(size: large ? 48 : 34))
                     } else {
                         FoodIcon(name: name, size: large ? 72 : 52)
@@ -587,7 +605,16 @@ struct ShopTile: View {
             .contentShape(.rect(cornerRadius: 18))
         }
         .buttonStyle(.plain)
+        .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+            guard let onLongPress else { return }
+            longPressed = true
+            onLongPress()
+        }, isEnabled: onLongPress != nil)
+        .sensoryFeedback(.impact(weight: .medium), trigger: longPressed) { _, new in new }
         .modifier(AmountZoomSource(id: name))
+        .accessibilityActions {
+            if let onLongPress { Button("Change amount", action: onLongPress) }
+        }
         .accessibilityLabel(accessibilityText)
         .accessibilityAddTraits(style == .toBuy ? .isSelected : [])
     }

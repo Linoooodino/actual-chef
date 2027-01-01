@@ -1,5 +1,11 @@
 # Progress (newest first)
 
+## 2027-01-01 (later) – Long press "How much?", typed foods, today's dishes above Cook
+- Shopping list: touch and hold a food on the list opens "How much?" for it (shows the current amount, Save / No amount / Remove from list). Replaces the old context menu and amount alert. `ShopTile.onLongPress` (the tap doesn't fire after a long press).
+- Search: misspelled or longer names find their food through `FoodArt.match` ("cherry tomatos" suggests Tomatoes first). The typed-name tile shows the drawing with a small plus. Tapping a tile or pressing Done without an amount opens "How much?"; the search clears after picking.
+- Cook: today's dishes sit above the main screen. Pull down (or tap the "Today: …" hint) to see them. Source is the Journal's plans (`ProjectPlan` for today), plus today's iPhone Calendar events when they're turned on in the Journal. "Cook this" on an event lets the Sous chef write the steps.
+- 176 tests pass.
+
 ## 2027-01-01 (late) – Ink brush food drawings
 - Added the Chef's 203 drawings (`Assets.xcassets/Food`, colour + "Ink" template lines) and `FoodIcon.swift`. The lines take the surrounding text colour, so they follow every theme, light and dark.
 - Drawings replace emojis on shopping-list tiles (72/52), "How much?" (96), At home tiles (52, saved emoji as fallback), "You'll probably need" chips (26) and aisle names (28, `AisleLabel`: section headers, Browse, Store layout, aisle screen title). Widget, "You're missing…", sample photos and 🧺 unchanged.

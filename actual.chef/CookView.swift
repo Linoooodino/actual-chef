@@ -44,6 +44,12 @@ struct CookView: View {
     @State private var showsMusic = false
     /// A planned dish whose saved playlist is open.
     @State private var playlistPlan: ProjectPlan?
+    /// Opens on the main screen; today's dishes sit above it.
+    @State private var scrollPosition = ScrollPosition(id: CookScroll.main, anchor: .top)
+    @State private var visibleHeight: CGFloat = 0
+    @State private var calendarStore = CalendarStore()
+    /// Set in the Journal: show the iPhone Calendar's events too.
+    @AppStorage("showCalendarEvents") private var showCalendarEvents = false
 
     private var aiReason: String? { ChefAI.unavailableReason }
     private var hasNotes: Bool { !notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -56,8 +62,14 @@ struct CookView: View {
 
     var body: some View {
         ScrollView {
+          VStack(spacing: 0) {
+            // Above the screen: pull down to see today's planned dishes.
+            todaySection
+                .id(CookScroll.today)
             VStack(spacing: 28) {
                 if let aiReason { AIUnavailableBanner(reason: aiReason) }
+
+                if hasToday { todayHint }
 
                 header
 
@@ -99,12 +111,27 @@ struct CookView: View {
                     planCard
                     missingCard
                 }
-
-                todaySection
             }
             .frame(maxWidth: .infinity)     // full width even when there's little to show
             .padding()
             .padding(.bottom, 20)
+            // At least a whole screen tall, so today's dishes stay hidden above until you pull down.
+            .frame(minHeight: visibleHeight, alignment: .top)
+            .id(CookScroll.main)
+          }
+          .scrollTargetLayout()
+        }
+        .scrollPosition($scrollPosition)
+        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+            geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom
+        } action: { old, height in
+            visibleHeight = height
+            // First layout: start on the main screen, with today's dishes waiting above.
+            if old == 0 { scrollPosition.scrollTo(id: CookScroll.main, anchor: .top) }
+        }
+        .task {
+            // Today's events from the iPhone Calendar, if you turned them on in the Journal.
+            if showCalendarEvents { calendarStore.load(month: .now) }
         }
         .scrollDismissesKeyboard(.interactively)
         .overlay {
@@ -263,11 +290,36 @@ struct CookView: View {
         .accessibilityValue(listenLanguage.isEmpty ? "Automatic" : ListenLanguage.name(of: listenLanguage))
     }
 
+    /// The Journal's dishes planned for today: the main source.
     private var todaysPlans: [ProjectPlan] { plans.filter { Calendar.current.isDateInToday($0.date) } }
 
-    /// Scroll down: the dishes planned for today, each with the playlist you already made.
+    /// Today's events from the iPhone Calendar (only when turned on in the Journal), minus ones already planned.
+    private var todaysEvents: [CalendarEvent] {
+        guard showCalendarEvents else { return [] }
+        let planned = Set(todaysPlans.map { $0.title.lowercased() })
+        return (calendarStore.eventsByDay[Calendar.current.startOfDay(for: .now)] ?? [])
+            .filter { !planned.contains($0.title.lowercased()) }
+    }
+
+    private var hasToday: Bool { !todaysPlans.isEmpty || !todaysEvents.isEmpty }
+
+    /// A small hint at the top: what's planned today, and that it's waiting above.
+    private var todayHint: some View {
+        let names = (todaysPlans.map(\.title) + todaysEvents.map(\.title)).joined(separator: ", ")
+        return Button {
+            withAnimation(.smooth) { scrollPosition.scrollTo(id: CookScroll.today, anchor: .top) }
+        } label: {
+            Label("Today: \(names)", systemImage: "chevron.compact.down")
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+        }
+        .buttonStyle(.glass)
+        .accessibilityHint("Shows what's planned for today. You can also pull the screen down.")
+    }
+
+    /// Pull down: the dishes planned for today, each with the playlist you already made.
     @ViewBuilder private var todaySection: some View {
-        if !todaysPlans.isEmpty {
+        if hasToday {
             VStack(alignment: .leading, spacing: 12) {
                 Label("Planned for today", systemImage: "calendar")
                     .font(.headline)
@@ -275,10 +327,41 @@ struct CookView: View {
                 ForEach(todaysPlans) { plan in
                     TodayPlanCard(plan: plan, onCook: { load(plan) }, onPlaylist: { playlistPlan = plan })
                 }
+                if !todaysEvents.isEmpty {
+                    Text("From your calendar").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                    ForEach(todaysEvents) { event in
+                        HStack {
+                            Circle().fill(event.color).frame(width: 10, height: 10).accessibilityHidden(true)
+                            VStack(alignment: .leading) {
+                                Text(event.title).font(.headline)
+                                if !event.isAllDay {
+                                    Text(event.start, style: .time).font(.subheadline).foregroundStyle(.secondary)
+                                }
+                            }
+                            Spacer()
+                            Button("Cook this", systemImage: "flame") { load(eventTitle: event.title) }
+                                .buttonStyle(.glass)
+                        }
+                        .padding()
+                        .glassEffect(in: .rect(cornerRadius: 20))
+                    }
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, 12)
+            .padding()
         }
+    }
+
+    /// A calendar event becomes the dish: the Sous chef writes the steps.
+    private func load(eventTitle: String) {
+        withAnimation(.snappy) {
+            title = eventTitle
+            notes = eventTitle
+            steps = []
+            reply = nil
+            scrollPosition.scrollTo(id: CookScroll.main, anchor: .top)
+        }
+        Task { await makePlan(language: listener.languageCode) }
     }
 
     /// Puts a planned dish into Cook, so you can start cooking it (and ask the Sous chef about it).
@@ -290,6 +373,7 @@ struct CookView: View {
             ingredients = RecipeIngredients.mentioned(in: ([plan.title] + plan.steps.map(\.text)).joined(separator: " "))
             addedCount = nil
             reply = nil
+            scrollPosition.scrollTo(id: CookScroll.main, anchor: .top)
         }
         // Nothing planned step by step yet: let the Sous chef write the steps.
         if plan.steps.isEmpty { Task { await makePlan(language: listener.languageCode) } }
@@ -1181,4 +1265,10 @@ enum CookTimerAlarm {
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background { PaintedWall(mode: .cook) }
     .overlay { ListeningGlow(level: 0.7) }
+}
+
+/// Places in the Cook screen to scroll to.
+enum CookScroll {
+    static let today = "today"
+    static let main = "main"
 }

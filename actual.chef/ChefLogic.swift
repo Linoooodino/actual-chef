@@ -510,10 +510,13 @@ enum GroceryCatalog {
         guard !query.isEmpty else { return [] }
         let matches = allItems.filter { $0.name.lowercased().contains(query) }
         let unique = Dictionary(grouping: matches, by: \.name).compactMap(\.value.first)
-        return unique
+        var sorted = unique
             .sorted { ($0.name.lowercased().hasPrefix(query) ? 0 : 1, $0.name) < ($1.name.lowercased().hasPrefix(query) ? 0 : 1, $1.name) }
-            .prefix(limit)
-            .map { $0 }
+        // "cherry tomatos" isn't spelled like any food, but its drawing is Tomatoes: suggest that first.
+        if let food = FoodArt.match(text), let item = allItems.first(where: { $0.name == food }), !sorted.contains(item) {
+            sorted.insert(item, at: 0)
+        }
+        return Array(sorted.prefix(limit))
     }
 }
 
