@@ -626,7 +626,9 @@ struct StoreOfferTests {
         #expect(OfferMatching.offer(for: "Milk", chain: "REWE", in: offers, on: monday) == nil)
         #expect(OfferMatching.offer(for: "oat  milk", chain: "REWE", in: offers, on: monday) != nil)
         #expect(OfferMatching.catalogName(for: "Oat milk") == "Oat milk")
-        #expect(OfferMatching.catalogName(for: "Spaghetti") == "Pasta")
+        // Spaghetti is its own food now (with its own drawing), so it no longer counts as Pasta.
+        #expect(OfferMatching.catalogName(for: "Spaghetti") == "Spaghetti")
+        #expect(OfferMatching.catalogName(for: "Penne") == "Pasta")
         #expect(OfferMatching.catalogName(for: "Milk chocolate") == nil)
     }
 
@@ -1444,5 +1446,61 @@ struct DishMusicTests {
         let german = SousChefLine.music(genre: "Classical", dish: "Eintopf", language: "de-DE")
         #expect(english.contains("top right"))
         #expect(german.contains("oben rechts"))
+    }
+}
+
+@MainActor struct FoodDrawingTests {
+    private func hasBothPictures(_ food: String) -> Bool {
+        let asset = FoodArt.asset(for: food)
+        return UIImage(named: asset) != nil && UIImage(named: asset + "Ink") != nil
+    }
+
+    @Test func everyCatalogFoodHasBothPictures() {
+        for item in GroceryCatalog.allItems {
+            #expect(hasBothPictures(item.name), "\(item.name)")
+        }
+    }
+
+    @Test func everyDrawingHasBothPictures() {
+        #expect(FoodArt.all.count == 203)
+        for food in FoodArt.all {
+            #expect(hasBothPictures(food), "\(food)")
+        }
+    }
+
+    @Test func everyAisleDrawingExists() {
+        for category in GroceryCatalog.categories {
+            if let food = FoodArt.food(forCategory: category.name) {
+                #expect(FoodArt.all.contains(food), "\(category.name)")
+            }
+        }
+    }
+
+    @Test func typedNamesFindTheRightDrawing() {
+        #expect(FoodArt.match("Apple") == "Apples")
+        #expect(FoodArt.match("Cherry tomatoes") == "Tomatoes")
+        #expect(FoodArt.match("Tomato soup") == "Soup")
+        #expect(FoodArt.match("Black pepper") == "Pepper")
+        #expect(FoodArt.match("Red peppers") == "Peppers")
+        #expect(FoodArt.match("Coconut milk") == "Coconut milk")
+        #expect(FoodArt.match("Unicorn dust") == nil)
+    }
+
+    @Test func emojiOnlyForWholeWords() {
+        #expect(GroceryCatalog.emoji(for: "Unicorn dust") == "🛒")
+        #expect(GroceryCatalog.emoji(for: "Corn") == "🌽")
+        #expect(GroceryCatalog.emoji(for: "Cherry tomatoes") == "🍅")
+    }
+
+    @Test func newFoodsGoInTheirAisle() {
+        #expect(GroceryCatalog.category(for: "Cucumber") == "Fruit & Veg")
+        #expect(GroceryCatalog.category(for: "Tahini") == "Pantry & Spices")
+    }
+
+    @Test func recipesOnlyFindWholeWords() {
+        let found = RecipeIngredients.mentioned(in: "a hamburger with cornflakes and two tomatoes")
+        #expect(!found.contains("Ham"))
+        #expect(!found.contains("Corn"))
+        #expect(found.contains("Tomatoes"))
     }
 }

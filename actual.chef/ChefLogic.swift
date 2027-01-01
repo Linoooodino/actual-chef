@@ -372,10 +372,26 @@ enum GroceryCatalog {
             .init(name: "Garlic", emoji: "🧄"), .init(name: "Carrots", emoji: "🥕"), .init(name: "Avocado", emoji: "🥑"),
             .init(name: "Salad", emoji: "🥬"), .init(name: "Peppers", emoji: "🫑"), .init(name: "Fresh basil", emoji: "🌿"),
             .init(name: "Mushrooms", emoji: "🍄"), .init(name: "Berries", emoji: "🫐"),
+            .init(name: "Pears", emoji: "🍐"), .init(name: "Oranges", emoji: "🍊"), .init(name: "Limes", emoji: "🍋‍🟩"),
+            .init(name: "Strawberries", emoji: "🍓"), .init(name: "Cherries", emoji: "🍒"),
+            .init(name: "Grapes", emoji: "🍇"), .init(name: "Peaches", emoji: "🍑"), .init(name: "Plums", emoji: "🍑"),
+            .init(name: "Pineapple", emoji: "🍍"), .init(name: "Watermelon", emoji: "🍉"),
+            .init(name: "Mango", emoji: "🥭"), .init(name: "Kiwis", emoji: "🥝"), .init(name: "Coconut", emoji: "🥥"),
+            .init(name: "Raspberries", emoji: "🍓"), .init(name: "Cucumber", emoji: "🥒"),
+            .init(name: "Courgettes", emoji: "🥒"), .init(name: "Aubergines", emoji: "🍆"),
+            .init(name: "Broccoli", emoji: "🥦"), .init(name: "Cauliflower", emoji: "🥦"),
+            .init(name: "Spinach", emoji: "🥬"), .init(name: "Corn", emoji: "🌽"), .init(name: "Beetroot", emoji: "🫜"),
+            .init(name: "Pumpkin", emoji: "🎃"), .init(name: "Leeks", emoji: "🥬"),
+            .init(name: "Spring onions", emoji: "🧅"), .init(name: "Chillies", emoji: "🌶️"),
+            .init(name: "Ginger", emoji: "🫚"), .init(name: "Asparagus", emoji: "🥬"), .init(name: "Radishes", emoji: "🫜"),
+            .init(name: "Celery", emoji: "🥬"), .init(name: "Sweet potatoes", emoji: "🍠"),
+            .init(name: "Green beans", emoji: "🫛"), .init(name: "Parsley", emoji: "🌿"),
         ]),
         GroceryCategory(name: "Bread & Bakery", emoji: "🥖", items: [
             .init(name: "Bread", emoji: "🍞"), .init(name: "Baguette", emoji: "🥖"), .init(name: "Rolls", emoji: "🥯"),
             .init(name: "Croissants", emoji: "🥐"), .init(name: "Toast", emoji: "🍞"), .init(name: "Wraps", emoji: "🫓"),
+            .init(name: "Cake", emoji: "🍰"), .init(name: "Muffins", emoji: "🧁"), .init(name: "Doughnuts", emoji: "🍩"),
+            .init(name: "Pretzels", emoji: "🥨"), .init(name: "Pancakes", emoji: "🥞"),
         ]),
         GroceryCategory(name: "Dairy & Eggs", emoji: "🧀", items: [
             .init(name: "Milk", emoji: "🥛"), .init(name: "Eggs", emoji: "🥚"), .init(name: "Butter", emoji: "🧈"),
@@ -386,12 +402,48 @@ enum GroceryCatalog {
             .init(name: "Chicken", emoji: "🍗"), .init(name: "Minced meat", emoji: "🥩"), .init(name: "Steak", emoji: "🥩"),
             .init(name: "Bacon", emoji: "🥓"), .init(name: "Salmon", emoji: "🐟"), .init(name: "Shrimp", emoji: "🦐"),
             .init(name: "Tofu", emoji: "🧊"),
+            .init(name: "Sausages", emoji: "🌭"), .init(name: "Ham", emoji: "🍖"), .init(name: "Salami", emoji: "🍖"),
+            .init(name: "Mussels", emoji: "🦪"), .init(name: "Crab", emoji: "🦀"),
         ]),
         GroceryCategory(name: "Pantry & Spices", emoji: "🧂", items: [
             .init(name: "Pasta", emoji: "🍝"), .init(name: "Rice", emoji: "🍚"), .init(name: "Flour", emoji: "🌾"),
             .init(name: "Sugar", emoji: "🍬"), .init(name: "Olive oil", emoji: "🫒"), .init(name: "Salt", emoji: "🧂"),
             .init(name: "Chopped tomatoes", emoji: "🥫"), .init(name: "Chickpeas", emoji: "🥫"), .init(name: "Stock", emoji: "🍲"),
             .init(name: "Honey", emoji: "🍯"), .init(name: "Peanut butter", emoji: "🥜"), .init(name: "Cereal", emoji: "🥣"),
+            .init(name: "Olives", emoji: "🫒"), .init(name: "Tuna", emoji: "🐟"), .init(name: "Noodles", emoji: "🍜"),
+            .init(name: "Lentils", emoji: "🫘"), .init(name: "Oats", emoji: "🌾"), .init(name: "Soy sauce", emoji: "🍶"),
+            .init(name: "Vinegar", emoji: "🍶"), .init(name: "Ketchup", emoji: "🍅"), .init(name: "Mustard", emoji: "🌭"),
+            .init(name: "Mayonnaise", emoji: "🥚"), .init(name: "Jam", emoji: "🍓"),
+            .init(name: "Chocolate spread", emoji: "🍫"), .init(name: "Pepper", emoji: "🧂"),
+            .init(name: "Spices", emoji: "🧂"), .init(name: "Cinnamon", emoji: "🟤"), .init(name: "Vanilla", emoji: "🌼"),
+            .init(name: "Baking powder", emoji: "🥄"), .init(name: "Spaghetti", emoji: "🍝"),
+            .init(name: "Lasagne sheets", emoji: "🍝"), .init(name: "Couscous", emoji: "🍚"),
+            .init(name: "Bulgur", emoji: "🌾"), .init(name: "Quinoa", emoji: "🌾"), .init(name: "Polenta", emoji: "🌽"),
+            .init(name: "Breadcrumbs", emoji: "🍞"), .init(name: "Kidney beans", emoji: "🫘"),
+            .init(name: "White beans", emoji: "🫘"), .init(name: "Black beans", emoji: "🫘"),
+            .init(name: "Coconut milk", emoji: "🥥"), .init(name: "Tomato paste", emoji: "🍅"),
+            .init(name: "Passata", emoji: "🍅"), .init(name: "Pesto", emoji: "🌿"), .init(name: "Curry paste", emoji: "🍛"),
+            .init(name: "Fish sauce", emoji: "🐟"), .init(name: "Chilli sauce", emoji: "🌶️"),
+            .init(name: "Sesame oil", emoji: "🫒"), .init(name: "Sunflower oil", emoji: "🌻"),
+            .init(name: "Balsamic", emoji: "🍇"), .init(name: "Maple syrup", emoji: "🍁"),
+            .init(name: "Brown sugar", emoji: "🍬"), .init(name: "Icing sugar", emoji: "🍬"),
+            .init(name: "Vanilla sugar", emoji: "🌼"), .init(name: "Yeast", emoji: "🍞"),
+            .init(name: "Cornflour", emoji: "🌽"), .init(name: "Cocoa powder", emoji: "🍫"),
+            .init(name: "Chocolate chips", emoji: "🍫"), .init(name: "Raisins", emoji: "🍇"),
+            .init(name: "Dates", emoji: "🌴"), .init(name: "Dried apricots", emoji: "🍑"),
+            .init(name: "Almonds", emoji: "🌰"), .init(name: "Walnuts", emoji: "🌰"), .init(name: "Cashews", emoji: "🥜"),
+            .init(name: "Pistachios", emoji: "🥜"), .init(name: "Hazelnuts", emoji: "🌰"),
+            .init(name: "Sesame seeds", emoji: "🌱"), .init(name: "Sunflower seeds", emoji: "🌻"),
+            .init(name: "Chia seeds", emoji: "🌱"), .init(name: "Tahini", emoji: "🥜"),
+            .init(name: "Stock cubes", emoji: "🍲"), .init(name: "Miso", emoji: "🍜"),
+            .init(name: "Nori sheets", emoji: "🍙"), .init(name: "Gherkins", emoji: "🥒"),
+            .init(name: "Capers", emoji: "🫛"), .init(name: "Sauerkraut", emoji: "🥬"),
+            .init(name: "Sun-dried tomatoes", emoji: "🍅"), .init(name: "Bay leaves", emoji: "🍃"),
+            .init(name: "Oregano", emoji: "🌿"), .init(name: "Paprika", emoji: "🌶️"),
+            .init(name: "Curry powder", emoji: "🍛"), .init(name: "Turmeric", emoji: "🫚"),
+            .init(name: "Cumin", emoji: "🌱"), .init(name: "Nutmeg", emoji: "🌰"), .init(name: "Cloves", emoji: "🌱"),
+            .init(name: "Chilli flakes", emoji: "🌶️"), .init(name: "Muesli", emoji: "🥣"),
+            .init(name: "Rice cakes", emoji: "🍘"), .init(name: "Crispbread", emoji: "🍞"),
         ]),
         GroceryCategory(name: "Frozen", emoji: "🧊", items: [
             .init(name: "Frozen peas", emoji: "🫛"), .init(name: "Ice cream", emoji: "🍨"), .init(name: "Frozen pizza", emoji: "🍕"),
@@ -400,11 +452,15 @@ enum GroceryCatalog {
         GroceryCategory(name: "Snacks & Sweets", emoji: "🍫", items: [
             .init(name: "Chocolate", emoji: "🍫"), .init(name: "Crisps", emoji: "🥔"), .init(name: "Cookies", emoji: "🍪"),
             .init(name: "Nuts", emoji: "🥜"), .init(name: "Popcorn", emoji: "🍿"),
+            .init(name: "Tortilla chips", emoji: "🌮"), .init(name: "Jelly", emoji: "🍮"),
+            .init(name: "Sweets", emoji: "🍬"), .init(name: "Crackers", emoji: "🍘"),
         ]),
         GroceryCategory(name: "Drinks", emoji: "🧃", items: [
             .init(name: "Water", emoji: "💧"), .init(name: "Orange juice", emoji: "🧃"), .init(name: "Coffee", emoji: "☕️"),
             .init(name: "Tea", emoji: "🍵"), .init(name: "Cola", emoji: "🥤"), .init(name: "Wine", emoji: "🍷"),
             .init(name: "Beer", emoji: "🍺"),
+            .init(name: "Smoothie", emoji: "🥤"), .init(name: "Lemonade", emoji: "🍋"),
+            .init(name: "Sparkling water", emoji: "💧"), .init(name: "Cocktail", emoji: "🍸"),
         ]),
         GroceryCategory(name: "Household", emoji: "🧻", items: [
             .init(name: "Toilet paper", emoji: "🧻"), .init(name: "Kitchen roll", emoji: "🧻"), .init(name: "Dish soap", emoji: "🧼"),
@@ -422,9 +478,10 @@ enum GroceryCatalog {
 
     static func emoji(for name: String) -> String {
         let key = name.lowercased()
-        return allItems.first { $0.name.lowercased() == key }?.emoji
-            ?? allItems.first { key.contains($0.name.lowercased()) }?.emoji
-            ?? "🛒"
+        if let exact = allItems.first(where: { $0.name.lowercased() == key }) { return exact.emoji }
+        // Whole words only (FoodArt.match), so "Unicorn dust" doesn't find "Corn".
+        if let food = FoodArt.match(name), let item = allItems.first(where: { $0.name == food }) { return item.emoji }
+        return "🛒"
     }
 
     /// Which section an item on the list shows in: its saved aisle if that's a known
@@ -582,7 +639,8 @@ enum RecipeIngredients {
     /// Catalog groceries mentioned in free text ("pasta with tomatoes and garlic").
     static func mentioned(in text: String) -> [String] {
         let found = GroceryCatalog.allItems.map(\.name).filter { name in
-            let pattern = "\\b" + NSRegularExpression.escapedPattern(for: normalized(name))
+            // Whole words (plural allowed), so "hamburger" doesn't find Ham and "cornflakes" doesn't find Corn.
+            let pattern = "\\b" + NSRegularExpression.escapedPattern(for: normalized(name)) + "(s|es)?\\b"
             return text.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
         }
         // "Olive oil" was said, so don't also list plain "Oil".

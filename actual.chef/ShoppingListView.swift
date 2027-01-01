@@ -183,9 +183,16 @@ struct ShoppingList: View {
                 ScrollView(.horizontal) {
                     HStack(spacing: 8) {
                         ForEach(suggestions, id: \.self) { name in
-                            let emoji = GroceryCatalog.emoji(for: name)
                             Button { askingAmount = name } label: {
-                                if emoji == "🛒" { Label(name, systemImage: "plus") } else { Text("\(emoji) \(name)") }
+                                // Only foods with neither a drawing nor an emoji keep the plus.
+                                if FoodArt.match(name) == nil && GroceryCatalog.emoji(for: name) == "🛒" {
+                                    Label(name, systemImage: "plus")
+                                } else {
+                                    HStack(spacing: 6) {
+                                        FoodIcon(name: name, size: 26)
+                                        Text(name)
+                                    }
+                                }
                             }
                             .buttonStyle(.glass)
                             .modifier(AmountZoomSource(id: name))
@@ -223,8 +230,7 @@ struct ShoppingList: View {
                         CategoryGrid(category: category)
                     } label: {
                         HStack {
-                            Text(category.emoji).accessibilityHidden(true)
-                            Text(category.name)
+                            AisleLabel(name: category.name)
                             Spacer()
                             Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
                         }
@@ -241,8 +247,7 @@ struct ShoppingList: View {
     }
 
     private func sectionHeader(_ name: String) -> some View {
-        let emoji = GroceryCatalog.categories.first { $0.name == name }?.emoji ?? "🛒"
-        return Text("\(emoji) \(name)")
+        AisleLabel(name: name)
             .font(.headline)
             .accessibilityAddTraits(.isHeader)
     }
@@ -415,8 +420,7 @@ struct StoreLayoutView: View {
                 Group {
                     Section {
                         ForEach(order, id: \.self) { name in
-                            let emoji = GroceryCatalog.categories.first { $0.name == name }?.emoji ?? ""
-                            Text("\(emoji)  \(name)")
+                            AisleLabel(name: name)
                         }
                         .onMove { order.move(fromOffsets: $0, toOffset: $1) }
                     } footer: {
@@ -552,9 +556,14 @@ struct ShopTile: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 6) {
-                Text(style == .add ? "➕" : GroceryCatalog.emoji(for: name))
-                    .font(.system(size: large ? 48 : 34))
-                    .accessibilityHidden(true)
+                Group {
+                    if style == .add {
+                        Text("➕").font(.system(size: large ? 48 : 34))
+                    } else {
+                        FoodIcon(name: name, size: large ? 72 : 52)
+                    }
+                }
+                .accessibilityHidden(true)
                 Text(style == .add ? "Add “\(name)”" : name)
                     .font((large ? Font.headline : .footnote).weight(.semibold))
                     .multilineTextAlignment(.center)
@@ -633,8 +642,14 @@ struct CategoryGrid: View {
             withAnimation(.snappy) { ShoppingActions.add(name, amount: amount, existing: allItems, in: context) }
             addedCount += 1
         }
-        .navigationTitle("\(category.emoji) \(category.name)")
+        .navigationTitle(category.name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            // The aisle's drawing next to its name in the bar.
+            ToolbarItem(placement: .principal) {
+                AisleLabel(name: category.name).font(.headline)
+            }
+        }
     }
 }
 
@@ -666,4 +681,18 @@ struct CategoryGrid: View {
     }
     .tint(Mode.shop.color)
     .modelContainer(container)
+}
+
+/// An aisle's name with its drawing in front (28 pt). Without a drawing, just the name.
+struct AisleLabel: View {
+    let name: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if let food = FoodArt.food(forCategory: name) {
+                FoodIcon(name: food, size: 28)
+            }
+            Text(name)
+        }
+    }
 }

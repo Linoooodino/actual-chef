@@ -79,9 +79,7 @@ struct AmountCard: View {
 
             VStack(spacing: 18) {
                 VStack(spacing: 6) {
-                    Text(GroceryCatalog.emoji(for: name))
-                        .font(.system(size: 64))
-                        .accessibilityHidden(true)
+                    FoodIcon(name: name, size: 96)
                     Text(name)
                         .font(.title2.bold())
                         .multilineTextAlignment(.center)

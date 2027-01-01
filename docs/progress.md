@@ -1,5 +1,14 @@
 # Progress (newest first)
 
+## 2027-01-01 (late) – Ink brush food drawings
+- Added the Chef's 203 drawings (`Assets.xcassets/Food`, colour + "Ink" template lines) and `FoodIcon.swift`. The lines take the surrounding text colour, so they follow every theme, light and dark.
+- Drawings replace emojis on shopping-list tiles (72/52), "How much?" (96), At home tiles (52, saved emoji as fallback), "You'll probably need" chips (26) and aisle names (28, `AisleLabel`: section headers, Browse, Store layout, aisle screen title). Widget, "You're missing…", sample photos and 🧺 unchanged.
+- 127 more foods in `GroceryCatalog` (198 total). `emoji(for:)` now uses exact name → `FoodArt.match` → 🛒, so "Unicorn dust" no longer finds Corn.
+- `FoodArt.match` remembers names it already looked up (smooth scrolling).
+- Recipe ingredient spotting matches whole words only ("hamburger" no longer finds Ham).
+- Offers: "Spaghetti" is now its own food instead of counting as Pasta (test updated).
+- 173 tests pass.
+
 ## 2027-01-01 (night) – Sous chef, German listening, units, Cook fixes
 - **Sous chef** (SousChef.swift): one on-device conversation per plan. Tapping the mic again pauses; the Sous chef then answers a question (not added to the notes) or reacts to the plan with tips. When the plan is thought through it writes the steps and makes a mix that fits the dish.
 - **Dish music**: `DishMusic` rules (Pad Kra Pao → Asian jazz, ragù → Italian classics, stew → Classical, curry → Bollywood…), AI picks from the catalog for other dishes. New genre "Asian jazz". The Sous chef says where the playlist is.

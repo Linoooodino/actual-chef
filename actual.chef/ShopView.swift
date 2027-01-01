@@ -329,7 +329,7 @@ struct PantryTile: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 6) {
-                Text(item.icon).font(.system(size: 34)).accessibilityHidden(true)
+                FoodIcon(name: item.name, size: 52, fallback: item.icon)
                 Text(item.name)
                     .font(.footnote.weight(.semibold))
                     .multilineTextAlignment(.center)
