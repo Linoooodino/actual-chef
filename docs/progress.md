@@ -1,5 +1,9 @@
 # Progress (newest first)
 
+## 1 January 2027: Cook pull-down always works
+- The area above the Cook screen is now always there, so pulling down always shows something. On empty days it says "Nothing planned for today".
+- Dishes from the Journal for today now show up there too: plans and logged meals, each with "Cook this".
+
 ## 2027-01-01 (later) – Long press "How much?", typed foods, today's dishes above Cook
 - Shopping list: touch and hold a food on the list opens "How much?" for it (shows the current amount, Save / No amount / Remove from list). Replaces the old context menu and amount alert. `ShopTile.onLongPress` (the tap doesn't fire after a long press).
 - Search: misspelled or longer names find their food through `FoodArt.match` ("cherry tomatos" suggests Tomatoes first). The typed-name tile shows the drawing with a small plus. Tapping a tile or pressing Done without an amount opens "How much?"; the search clears after picking.

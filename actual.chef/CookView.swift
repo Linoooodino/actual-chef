@@ -35,6 +35,8 @@ struct CookView: View {
     @FocusState private var notesFocused: Bool
     @Query private var gadgets: [Gadget]
     @Query(sort: \ProjectPlan.date) private var plans: [ProjectPlan]
+    /// Meals in the Journal, so dishes logged for today show up above the screen too.
+    @Query(sort: \Meal.date) private var meals: [Meal]
     /// The Sous chef's conversation, so follow-up questions make sense.
     @State private var sousChef = SousChef()
     /// True while the Sous chef thinks about what you said.
@@ -296,16 +298,22 @@ struct CookView: View {
     /// Today's events from the iPhone Calendar (only when turned on in the Journal), minus ones already planned.
     private var todaysEvents: [CalendarEvent] {
         guard showCalendarEvents else { return [] }
-        let planned = Set(todaysPlans.map { $0.title.lowercased() })
+        let planned = Set((todaysPlans.map(\.title) + todaysMeals.map(\.title)).map { $0.lowercased() })
         return (calendarStore.eventsByDay[Calendar.current.startOfDay(for: .now)] ?? [])
             .filter { !planned.contains($0.title.lowercased()) }
     }
 
-    private var hasToday: Bool { !todaysPlans.isEmpty || !todaysEvents.isEmpty }
+    /// Meals saved in the Journal for today (not plans), minus ones that are also planned.
+    private var todaysMeals: [Meal] {
+        let planned = Set(todaysPlans.map { $0.title.lowercased() })
+        return meals.filter { Calendar.current.isDateInToday($0.date) && !planned.contains($0.title.lowercased()) }
+    }
+
+    private var hasToday: Bool { !todaysPlans.isEmpty || !todaysMeals.isEmpty || !todaysEvents.isEmpty }
 
     /// A small hint at the top: what's planned today, and that it's waiting above.
     private var todayHint: some View {
-        let names = (todaysPlans.map(\.title) + todaysEvents.map(\.title)).joined(separator: ", ")
+        let names = (todaysPlans.map(\.title) + todaysMeals.map(\.title) + todaysEvents.map(\.title)).joined(separator: ", ")
         return Button {
             withAnimation(.smooth) { scrollPosition.scrollTo(id: CookScroll.today, anchor: .top) }
         } label: {
@@ -318,14 +326,35 @@ struct CookView: View {
     }
 
     /// Pull down: the dishes planned for today, each with the playlist you already made.
-    @ViewBuilder private var todaySection: some View {
-        if hasToday {
+    /// Always there (even on empty days), so pulling down always shows something.
+    private var todaySection: some View {
             VStack(alignment: .leading, spacing: 12) {
                 Label("Planned for today", systemImage: "calendar")
                     .font(.headline)
                     .accessibilityAddTraits(.isHeader)
+                if !hasToday {
+                    Text("Nothing planned for today. Plan a dish in the Journal and it shows up here.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                        .glassEffect(in: .rect(cornerRadius: 20))
+                }
                 ForEach(todaysPlans) { plan in
                     TodayPlanCard(plan: plan, onCook: { load(plan) }, onPlaylist: { playlistPlan = plan })
+                }
+                ForEach(todaysMeals) { meal in
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text(meal.title).font(.headline)
+                            Text("In your Journal today").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Cook this", systemImage: "flame") { load(meal) }
+                            .buttonStyle(.glass)
+                    }
+                    .padding()
+                    .glassEffect(in: .rect(cornerRadius: 20))
                 }
                 if !todaysEvents.isEmpty {
                     Text("From your calendar").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
@@ -349,7 +378,20 @@ struct CookView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding()
+    }
+
+    /// A Journal meal from today goes into Cook with its steps.
+    private func load(_ meal: Meal) {
+        withAnimation(.snappy) {
+            title = meal.title
+            notes = meal.title
+            steps = meal.steps
+            ingredients = RecipeIngredients.mentioned(in: ([meal.title] + meal.steps.map(\.text)).joined(separator: " "))
+            addedCount = nil
+            reply = nil
+            scrollPosition.scrollTo(id: CookScroll.main, anchor: .top)
         }
+        if meal.steps.isEmpty { Task { await makePlan(language: listener.languageCode) } }
     }
 
     /// A calendar event becomes the dish: the Sous chef writes the steps.
