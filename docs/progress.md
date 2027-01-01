@@ -1,5 +1,18 @@
 # Progress (newest first)
 
+## 2027-01-01 – Clay icon renamed Glaze, follows the colour theme
+
+- iOS can only switch to Home Screen icons that are built into the app, so there are now 12 Glaze icons, one per colour theme (`AppIcon-Glaze-I` … `-T`, light and dark, plus `IconGlaze-<ID>` picker pictures). `AppIcon-Clay` and `IconClay` were removed.
+- Each Glaze icon is the Clay icon with its brushed background recoloured to the theme's main (Cook) wall colour: light wall for light mode, dark wall for dark mode. The gold hat is untouched; it was found by comparing Clay with Gold. Kiln earth's Glaze matches the old Clay. Made with `Tools/MakeGlazeIcons.swift` from `Tools/GlazeSource/clay-*.png`.
+- `AppIconChoice.glaze`:
+  - `iconName` and `preview` use the current theme.
+  - `choice(forIconName:)` treats any Glaze version, and the old `AppIcon-Clay`, as Glaze.
+  - `followTheme()` switches the Home Screen icon when you pick another theme while Glaze is on. iOS shows its short "icon changed" message each time.
+  - An old Clay icon is moved to this theme's Glaze the next time More settings opens.
+- The build setting lists Gold, Kintsugi and the 12 Glaze sets.
+- The app's compiled picture file (Assets.car) is about 31 MB in a Debug build.
+- Tests: 150 pass (one Glaze per theme, every picker picture for every theme loads, the old Clay name maps to Glaze).
+
 ## 2027-01-01 – App icon picker and gold starting screen, both stages, matched to "Prompt for Claude in Xcode: app icon picker and gold starting screen"
 
 - **Stage 1:**

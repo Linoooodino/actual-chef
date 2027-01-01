@@ -68,7 +68,7 @@
         },
       ],
       "build-settings": {
-        "ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES": "AppIcon-Gold AppIcon-Kintsugi AppIcon-Clay",
+        "ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES": "AppIcon-Gold AppIcon-Kintsugi AppIcon-Glaze-I AppIcon-Glaze-J AppIcon-Glaze-K AppIcon-Glaze-L AppIcon-Glaze-M AppIcon-Glaze-N AppIcon-Glaze-O AppIcon-Glaze-P AppIcon-Glaze-Q AppIcon-Glaze-R AppIcon-Glaze-S AppIcon-Glaze-T",
         "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
         "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": "AccentColor",
         "AUTOMATION_APPLE_EVENTS": "NO",

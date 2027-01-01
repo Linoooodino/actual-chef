@@ -1296,12 +1296,25 @@ struct VoiceFeedbackTests {
         let names: [String] = AppIconChoice.allCases.compactMap(\.iconName)
         #expect(names.count == 3)
         #expect(Set(names).count == 3)
-        #expect(names == ["AppIcon-Gold", "AppIcon-Kintsugi", "AppIcon-Clay"])
+        #expect(AppIconChoice.glaze.title == "Glaze")
+    }
+
+    @Test func glazeHasOneIconPerColourTheme() {
+        let names: [String] = ChefTheme.all.compactMap { AppIconChoice.glaze.iconName(themeID: $0.id) }
+        #expect(Set(names).count == ChefTheme.all.count)
+        #expect(AppIconChoice.glaze.iconName(themeID: "J") == "AppIcon-Glaze-J")
+        #expect(AppIconChoice.choice(forIconName: "AppIcon-Glaze-R") == .glaze)
+        #expect(AppIconChoice.choice(forIconName: "AppIcon-Clay") == .glaze)     // the old name
+        #expect(AppIconChoice.choice(forIconName: "AppIcon-Gold") == .gold)
+        #expect(AppIconChoice.choice(forIconName: nil) == .chrome)
     }
 
     @Test func everyPreviewPictureLoads() {
         for choice in AppIconChoice.allCases {
-            #expect(UIImage(named: choice.preview) != nil, "\(choice.preview) is missing")
+            for theme in ChefTheme.all {
+                let name = choice.preview(themeID: theme.id)
+                #expect(UIImage(named: name) != nil, "\(name) is missing")
+            }
         }
     }
 

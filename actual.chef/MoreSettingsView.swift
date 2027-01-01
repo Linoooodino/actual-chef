@@ -32,6 +32,7 @@ struct MoreSettingsView: View {
                         ForEach(ChefTheme.all) { theme in
                             ThemeSwatch(theme: theme, isChosen: theme.id == store.themeID) {
                                 withAnimation { store.themeID = theme.id }
+                                Task { await AppIconChoice.followTheme() }   // Glaze icon takes the new colour
                             }
                         }
                     }
@@ -78,13 +79,17 @@ private struct AppIconSection: View {
                 }
             }
             .padding(.vertical, 4)
+            .task {
+                // The Clay icon was renamed Glaze: switch an old Clay icon to this theme's Glaze.
+                if UIApplication.shared.alternateIconName == "AppIcon-Clay" { await AppIconChoice.followTheme() }
+            }
             if failed {
                 Text("Couldn't change the icon").font(.footnote).foregroundStyle(Color.paintWarn)
             }
         } header: {
             Text("App icon")
         } footer: {
-            Text("The starting screen's hat matches. iPhone confirms the change with a short message.")
+            Text("The starting screen's hat matches. Glaze takes the main colour of your colour theme. iPhone confirms the change with a short message.")
         }
     }
 
