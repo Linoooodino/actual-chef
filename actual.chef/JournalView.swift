@@ -237,8 +237,11 @@ struct MealDetailView: View {
                 Button("Edit", systemImage: "pencil") { isEditing = true }
             }
             ToolbarItem(placement: .primaryAction) {
-                ShareLink(item: "I cooked \(meal.title) with Chef! How many stars out of 5 would you give it?") {
-                    Label("Ask a friend", systemImage: "square.and.arrow.up")
+                // Opens this dish's chat, where you send it through Messages and add their answers.
+                NavigationLink {
+                    DishChatView(dish: .meal(meal))
+                } label: {
+                    Label("Ask a friend", systemImage: "bubble.left.and.bubble.right")
                 }
             }
             ToolbarItem(placement: .primaryAction) {

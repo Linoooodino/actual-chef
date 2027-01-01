@@ -911,3 +911,142 @@ struct DishChatListTests {
         #expect(DishChat.dayText(day(-20), now: now, calendar: calendar) != "Yesterday")
     }
 }
+
+// MARK: - Friends stage 3 and 4: writing in a dish's chat
+
+@MainActor
+struct DishChatWritingTests {
+    private let day = Date(timeIntervalSince1970: 1_800_000_000)
+    private func at(_ minutes: Double) -> Date { day.addingTimeInterval(minutes * 60) }
+
+    @Test func notesAreSavedAsMineAndEmptyOnesAreNot() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let meal = Meal(title: "Pasta")
+        context.insert(meal)
+
+        #expect(DishChat.saveMine("   ", to: .meal(meal), in: context) == nil)
+        DishChat.saveMine(" More salt ", to: .meal(meal), in: context, now: at(1))
+
+        #expect(meal.messages.count == 1)
+        #expect(meal.messages[0].text == "More salt")
+        #expect(meal.messages[0].isMine)
+    }
+
+    @Test func replyWithStarsBecomesTheirRating() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let meal = Meal(title: "Pasta")
+        context.insert(meal)
+
+        DishChat.addReply(from: " Mia ", text: "Best ever", stars: 5, to: .meal(meal), in: context, now: at(2))
+        try context.save()
+
+        #expect(meal.ratings.count == 1)
+        #expect(meal.ratings[0].friend == "Mia")
+        #expect(meal.ratings[0].comment == "Best ever")
+        #expect(meal.messages.isEmpty)
+        #expect(meal.cookedWith == ["Mia"])
+    }
+
+    @Test func replyWithoutStarsIsAMessage_andPlansNeverGetStars() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let meal = Meal(title: "Pasta")
+        let plan = ProjectPlan(title: "Pizza")
+        context.insert(meal); context.insert(plan)
+        plan.cookedWith = ["mia"]
+
+        DishChat.addReply(from: "Sam", text: "Yes please", stars: 0, to: .meal(meal), in: context, now: at(1))
+        DishChat.addReply(from: "Mia", text: "I bring basil", stars: 4, to: .plan(plan), in: context, now: at(1))
+
+        #expect(meal.messages.map(\.author) == ["Sam"])
+        #expect(meal.ratings.isEmpty)
+        #expect(plan.messages.map(\.text) == ["I bring basil"])
+        #expect(plan.cookedWith == ["mia"])       // already there, not added twice
+        #expect(try context.fetch(FetchDescriptor<FriendRating>()).isEmpty)
+    }
+
+    @Test func replyNeedsANameAndSomething() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let meal = Meal(title: "Pasta")
+        context.insert(meal)
+
+        DishChat.addReply(from: "", text: "Hi", stars: 0, to: .meal(meal), in: context)
+        DishChat.addReply(from: "Mia", text: " ", stars: 0, to: .meal(meal), in: context)
+
+        #expect(meal.messages.isEmpty)
+        #expect(meal.cookedWith.isEmpty)
+    }
+
+    @Test func deleteRemovesOnlyThatBubble() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let meal = Meal(title: "Pasta")
+        context.insert(meal)
+        DishChat.saveMine("One", to: .meal(meal), in: context, now: at(1))
+        DishChat.saveMine("Two", to: .meal(meal), in: context, now: at(2))
+        DishChat.addReply(from: "Mia", text: "", stars: 5, to: .meal(meal), in: context, now: at(3))
+        try context.save()
+
+        let items = DishChat.Row.Dish.meal(meal).items
+        DishChat.delete(items[0], from: .meal(meal), in: context)
+        DishChat.delete(items[2], from: .meal(meal), in: context)
+        try context.save()
+
+        #expect(meal.messages.map(\.text) == ["Two"])
+        #expect(meal.ratings.isEmpty)
+        #expect(try context.fetch(FetchDescriptor<Meal>()).count == 1)
+    }
+
+    @Test func cookedWithTicksOnAndOff() {
+        #expect(DishChat.toggled("Sam", in: ["Mia"]) == ["Mia", "Sam"])
+        #expect(DishChat.toggled("mia", in: ["Mia", "Sam"]) == ["Sam"])
+        #expect(DishChat.toggled(" Sam ", in: []) == ["Sam"])
+    }
+
+    @Test func knownFriendsComeFromEverywhereOnce() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let meal = Meal(title: "Pasta"); meal.cookedWith = ["Mia"]
+        let plan = ProjectPlan(title: "Pizza"); plan.cookedWith = ["sam", "MIA"]
+        let rating = FriendRating(friend: "Alex", stars: 4)
+        context.insert(meal); context.insert(plan); context.insert(rating)
+
+        #expect(DishChat.knownFriends(meals: [meal], plans: [plan], ratings: [rating]) == ["Alex", "Mia", "sam"])
+    }
+
+    @Test func messageTextNamesTheDish() {
+        #expect(DishChat.messageBody(dish: "Tomato Pasta", text: " More garlic? ") == "Tomato Pasta: More garlic?")
+        #expect(DishChat.messageBody(dish: "Tomato Pasta", text: "") == "Tomato Pasta")
+    }
+
+    @Test func dayLineAboveTheFirstMessageOfEachDay() {
+        let calendar = Calendar(identifier: .gregorian)
+        let items = [
+            DishChat.Item(author: "", date: at(0), text: "a"),
+            DishChat.Item(author: "", date: at(5), text: "b"),
+            DishChat.Item(author: "", date: at(60 * 24), text: "c"),
+        ]
+        #expect(DishChat.startsNewDay(items, at: 0, calendar: calendar))
+        #expect(!DishChat.startsNewDay(items, at: 1, calendar: calendar))
+        #expect(DishChat.startsNewDay(items, at: 2, calendar: calendar))
+        #expect(!DishChat.startsNewDay(items, at: 3, calendar: calendar))
+    }
+
+    @Test func plannedDishKeepsWhatYouWroteAfterCooking() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let plan = ProjectPlan(title: "Pizza")
+        context.insert(plan)
+        DishChat.saveMine("Who brings basil?", to: .plan(plan), in: context, now: at(1))
+        DishChat.addReply(from: "Mia", text: "Me!", stars: 0, to: .plan(plan), in: context, now: at(2))
+
+        let meal = DishChat.journal(plan, in: context)
+        try context.save()
+
+        #expect(meal.messages.sorted { $0.date < $1.date }.map(\.text) == ["Who brings basil?", "Me!"])
+        #expect(meal.cookedWith == ["Mia"])
+    }
+}

@@ -16,14 +16,93 @@ enum DishChat {
         var date: Date
         var text: String
         var stars: Int? = nil       // only for ratings
+        var photo: Data? = nil
+        /// Where it's saved, so a long-press can delete it.
+        var message: PersistentIdentifier? = nil
+        var rating: PersistentIdentifier? = nil
 
         var isMine: Bool { author.isEmpty }
     }
 
     static func items(messages: [ProjectMessage], ratings: [FriendRating] = []) -> [Item] {
-        let said = messages.map { Item(author: $0.author, date: $0.date, text: $0.text) }
-        let rated = ratings.map { Item(author: $0.friend, date: $0.date, text: $0.comment, stars: $0.stars) }
+        let said = messages.map {
+            Item(author: $0.author, date: $0.date, text: $0.text, photo: $0.photo, message: $0.persistentModelID)
+        }
+        let rated = ratings.map {
+            Item(author: $0.friend, date: $0.date, text: $0.comment, stars: $0.stars, rating: $0.persistentModelID)
+        }
         return (said + rated).sorted { $0.date < $1.date }
+    }
+
+    /// True when item `index` is the first of its day, so the chat shows a day line above it.
+    static func startsNewDay(_ items: [Item], at index: Int, calendar: Calendar = .current) -> Bool {
+        guard items.indices.contains(index) else { return false }
+        guard index > 0 else { return true }
+        return !calendar.isDate(items[index].date, inSameDayAs: items[index - 1].date)
+    }
+
+    // MARK: - Writing
+
+    /// What goes into Messages: "Tomato Pasta: More garlic next time?"
+    static func messageBody(dish: String, text: String) -> String {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? dish : "\(dish): \(text)"
+    }
+
+    /// Everyone you've cooked with or who rated something, each once, A to Z. For "Cooked with" and replies.
+    static func knownFriends(meals: [Meal], plans: [ProjectPlan], ratings: [FriendRating]) -> [String] {
+        clean(meals.flatMap(\.cookedWith) + plans.flatMap(\.cookedWith) + ratings.map(\.friend))
+            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
+    /// Ticks a friend on or off in "Cooked with".
+    static func toggled(_ name: String, in cookedWith: [String]) -> [String] {
+        let list = clean(cookedWith)
+        if list.contains(where: { same($0, name) }) { return list.filter { !same($0, name) } }
+        return clean(list + [name])
+    }
+
+    /// Saves something you said (or a note, when it's just you). Empty text without a photo saves nothing.
+    @discardableResult
+    static func saveMine(_ text: String, photo: Data? = nil, to dish: Row.Dish, in context: ModelContext,
+                         now: Date = .now) -> ProjectMessage? {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty || photo != nil else { return nil }
+        let message = ProjectMessage(text: text, date: now, photo: photo)
+        context.insert(message)
+        dish.messages.append(message)
+        return message
+    }
+
+    /// A friend's reply that you add yourself. With stars (cooked dishes only) it becomes their rating,
+    /// otherwise a message. Either way the friend is added to "Cooked with".
+    static func addReply(from friend: String, text: String, stars: Int, to dish: Row.Dish,
+                         in context: ModelContext, now: Date = .now) {
+        let friend = friend.trimmingCharacters(in: .whitespaces)
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !friend.isEmpty, !text.isEmpty || stars > 0 else { return }
+        if case .meal(let meal) = dish, stars > 0 {
+            let rating = FriendRating(friend: friend, stars: min(stars, 5), comment: text, meal: meal)
+            rating.date = now
+            context.insert(rating)
+        } else if !text.isEmpty {
+            let message = ProjectMessage(text: text, author: friend, date: now)
+            context.insert(message)
+            dish.messages.append(message)
+        }
+        if !dish.cookedWith.contains(where: { same($0, friend) }) { dish.cookedWith = clean(dish.cookedWith + [friend]) }
+    }
+
+    /// Long-press Delete: removes that one message or rating from the dish.
+    static func delete(_ item: Item, from dish: Row.Dish, in context: ModelContext) {
+        if let id = item.message, let message = dish.messages.first(where: { $0.persistentModelID == id }) {
+            dish.messages.removeAll { $0.persistentModelID == id }
+            context.delete(message)
+        } else if let id = item.rating, case .meal(let meal) = dish,
+                  let rating = meal.ratings.first(where: { $0.persistentModelID == id }) {
+            meal.ratings.removeAll { $0.persistentModelID == id }
+            context.delete(rating)
+        }
     }
 
     /// When something last happened with this dish, for "newest first". A plan counts from its planned day.
@@ -109,6 +188,7 @@ enum DishChat {
         var photo: Data? { if case .meal(let meal) = dish { meal.photo } else { nil } }
     }
 
+
     static func row(for meal: Meal) -> Row {
         let items = items(messages: meal.messages, ratings: meal.ratings)
         let average = meal.ratings.isEmpty ? nil
@@ -171,3 +251,41 @@ enum DishChat {
     }
 }
 
+/// Shared access to a meal or a plan, so the chat screen doesn't have to switch everywhere.
+extension DishChat.Row.Dish {
+    var title: String {
+        switch self { case .meal(let meal): meal.title; case .plan(let plan): plan.title }
+    }
+
+    var date: Date {
+        switch self { case .meal(let meal): meal.date; case .plan(let plan): plan.date }
+    }
+
+    var photo: Data? {
+        if case .meal(let meal) = self { meal.photo } else { nil }
+    }
+
+    var isPlan: Bool { if case .plan = self { true } else { false } }
+
+    var cookedWith: [String] {
+        get { switch self { case .meal(let meal): meal.cookedWith; case .plan(let plan): plan.cookedWith } }
+        nonmutating set {
+            switch self { case .meal(let meal): meal.cookedWith = newValue; case .plan(let plan): plan.cookedWith = newValue }
+        }
+    }
+
+    var messages: [ProjectMessage] {
+        get { switch self { case .meal(let meal): meal.messages; case .plan(let plan): plan.messages } }
+        nonmutating set {
+            switch self { case .meal(let meal): meal.messages = newValue; case .plan(let plan): plan.messages = newValue }
+        }
+    }
+
+    /// Messages and (for meals) ratings, oldest first.
+    var items: [DishChat.Item] {
+        switch self {
+        case .meal(let meal): DishChat.items(messages: meal.messages, ratings: meal.ratings)
+        case .plan(let plan): DishChat.items(messages: plan.messages)
+        }
+    }
+}

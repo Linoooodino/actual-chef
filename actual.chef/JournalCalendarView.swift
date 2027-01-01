@@ -449,6 +449,7 @@ struct PlanCard: View {
     let plan: ProjectPlan
     @Environment(\.modelContext) private var context
     @State private var isAddingToCalendar = false
+    @State private var isChatting = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -464,6 +465,7 @@ struct PlanCard: View {
             }
             Spacer()
             Menu("Options", systemImage: "ellipsis.circle") {
+                Button("Chat about it", systemImage: "bubble.left.and.bubble.right") { isChatting = true }
                 Button("Add to Calendar", systemImage: "calendar.badge.plus") { isAddingToCalendar = true }
                 if plan.date <= .now {
                     Button("I cooked it – add to Journal", systemImage: "book") { journalIt() }
@@ -476,6 +478,7 @@ struct PlanCard: View {
         .padding(12)
         .background(.regularMaterial, in: .rect(cornerRadius: 14))
         .accessibilityElement(children: .combine)
+        .navigationDestination(isPresented: $isChatting) { DishChatView(dish: .plan(plan)) }
         .sheet(isPresented: $isAddingToCalendar) {
             CalendarEventEditor(title: plan.title, start: plan.date,
                                 notes: plan.steps.map(\.text).joined(separator: "\n")) {

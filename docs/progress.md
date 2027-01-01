@@ -1,5 +1,10 @@
 # Progress (newest first)
 
+## Session, 1 January 2027
+- Done: Friends stages 3 and 4. A dish's chat now has a writing bar: "Just you" saves notes; with friends the (↑) opens Apple's Messages with "<dish>: <text>" (and the dish photo if you chose "Send the dish photo"), and only a really sent message becomes a bubble; cancel keeps your text. Without Messages (simulator): Share… or Save as note. (+) menu: Add their reply (pick friend, paste or type, optional stars → their rating), Hand over my phone to rate (full screen: name, stars, one line, Done), Send the dish photo. Top right "Cooked with": tick known names or type a new one. Day lines between days, long-press Copy / Delete. Journal "Ask a friend" and the plan card's "Chat about it" open the chat. 125 tests pass.
+- Works on the phone: not checked yet. Check: send a message to yourself; it must arrive and show as a bubble.
+- Next: fluid tab swipe, Music stages 2-4.
+
 ## Session, 31 December 2026 (just before midnight)
 - Done: fixed the white (light) / black (dark) strips at the sides of Cook: with nothing at home the Cook screen was only as wide as its text, so the wall was too. Every tab screen now always fills the screen. Swipe sideways on a tab's first screen to go to the next or previous tab (tab bar stays; row swipes like Delete/Clear chat and sideways chip rows still win; inside a dish or form swiping still means Back). Placeholders in text fields use the readable PaintInkSecondary. The "+" on Journal and Friends is teal/plum instead of system green. New "Tabs" and "Cook, nothing at home" previews. Checked in the simulator; 115 tests pass.
 - Works on the phone: not checked yet.

@@ -203,63 +203,6 @@ struct DishPickerView: View {
     }
 }
 
-/// One dish's chat. For now you can read it; writing, replies and "Cooked with" come in the next stage.
-struct DishChatView: View {
-    let dish: DishChat.Row.Dish
-
-    private var title: String {
-        switch dish {
-        case .meal(let meal): meal.title
-        case .plan(let plan): plan.title
-        }
-    }
-
-    private var cookedWith: [String] {
-        switch dish {
-        case .meal(let meal): DishChat.clean(meal.cookedWith)
-        case .plan(let plan): DishChat.clean(plan.cookedWith)
-        }
-    }
-
-    private var items: [DishChat.Item] {
-        switch dish {
-        case .meal(let meal): DishChat.items(messages: meal.messages, ratings: meal.ratings)
-        case .plan(let plan): DishChat.items(messages: plan.messages)
-        }
-    }
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 12) {
-                DishChatHeader(dish: dish)
-                    .padding(.bottom, 8)
-                if items.isEmpty {
-                    Text("No messages yet.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .padding(.top, 24)
-                }
-                ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                    ChatBubble(item: item)
-                }
-                let waiting = DishChat.waitingFor(cookedWith: cookedWith, items: items)
-                if !waiting.isEmpty {
-                    Text("Waiting for " + waiting.joined(separator: ", "))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-            .padding()
-        }
-        .defaultScrollAnchor(.bottom)
-        .background { PaintedWall(mode: .friends) }
-        .navigationTitle(title)
-        .navigationSubtitle(cookedWith.isEmpty ? "Just you" : "with " + cookedWith.joined(separator: ", "))
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
 /// Photo, date, your stars, friends' average and a link to the journal entry; for plans, when it's planned.
 struct DishChatHeader: View {
     let dish: DishChat.Row.Dish
@@ -318,6 +261,8 @@ struct DishChatHeader: View {
 /// Yours on the right in dark red, friends' on the left in grey with their name above.
 struct ChatBubble: View {
     let item: DishChat.Item
+    /// Long-press "Delete". Nil hides it.
+    var onDelete: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: item.isMine ? .trailing : .leading, spacing: 3) {
@@ -325,6 +270,11 @@ struct ChatBubble: View {
                 Text(item.author).font(.caption).foregroundStyle(.secondary)
             }
             VStack(alignment: .leading, spacing: 4) {
+                if let photo = item.photo {
+                    MealThumbnail(photo: photo)
+                        .frame(width: 180, height: 140)
+                        .clipShape(.rect(cornerRadius: 12))
+                }
                 if let stars = item.stars { StarsLabel(stars: stars) }
                 if !item.text.isEmpty { Text(item.text) }
             }
@@ -333,6 +283,15 @@ struct ChatBubble: View {
             .foregroundStyle(item.isMine ? Mode.friends.onAccent : Color.primary)
             .background(item.isMine ? AnyShapeStyle(Mode.friends.color) : AnyShapeStyle(Color.paintCard),
                         in: .rect(cornerRadius: 18))
+            .contentShape(.contextMenuPreview, .rect(cornerRadius: 18))
+            .contextMenu {
+                if !item.text.isEmpty {
+                    Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = item.text }
+                }
+                if let onDelete {
+                    Button("Delete", systemImage: "trash", role: .destructive, action: onDelete)
+                }
+            }
         }
         .frame(maxWidth: .infinity, alignment: item.isMine ? .trailing : .leading)
         .padding(item.isMine ? .leading : .trailing, 48)
@@ -342,6 +301,7 @@ struct ChatBubble: View {
 
     private var accessibilityText: String {
         var parts = [item.isMine ? "You" : item.author]
+        if item.photo != nil { parts.append("Photo") }
         if let stars = item.stars { parts.append("\(stars) of 5 stars") }
         if !item.text.isEmpty { parts.append(item.text) }
         return parts.joined(separator: ", ")
