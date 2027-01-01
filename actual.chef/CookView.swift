@@ -48,7 +48,12 @@ struct CookView: View {
     @State private var playlistPlan: ProjectPlan?
     /// Opens on the main screen; today's dishes sit above it.
     @State private var scrollPosition = ScrollPosition(id: CookScroll.main, anchor: .top)
-    @State private var visibleHeight: CGFloat = 0
+    /// How far the Cook screen is pulled down past its top, in points.
+    @State private var pull: CGFloat = 0
+    /// True once you've pulled far enough: letting go opens today's screen.
+    @State private var pullIsArmed = false
+    /// Today's screen, which slides down over Cook.
+    @State private var showsToday = false
     @State private var calendarStore = CalendarStore()
     /// Set in the Journal: show the iPhone Calendar's events too.
     @AppStorage("showCalendarEvents") private var showCalendarEvents = false
@@ -65,13 +70,10 @@ struct CookView: View {
     var body: some View {
         ScrollView {
           VStack(spacing: 0) {
-            // Above the screen: pull down to see today's planned dishes.
-            todaySection
-                .id(CookScroll.today)
             VStack(spacing: 28) {
                 if let aiReason { AIUnavailableBanner(reason: aiReason) }
 
-                if hasToday { todayHint }
+                todayHint
 
                 header
 
@@ -117,19 +119,37 @@ struct CookView: View {
             .frame(maxWidth: .infinity)     // full width even when there's little to show
             .padding()
             .padding(.bottom, 20)
-            // At least a whole screen tall, so today's dishes stay hidden above until you pull down.
-            .frame(minHeight: visibleHeight, alignment: .top)
             .id(CookScroll.main)
           }
           .scrollTargetLayout()
         }
         .scrollPosition($scrollPosition)
+        // Pulling down past the top: measure how far, so letting go far enough opens today's screen.
         .onScrollGeometryChange(for: CGFloat.self) { geometry in
-            geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom
-        } action: { old, height in
-            visibleHeight = height
-            // First layout: start on the main screen, with today's dishes waiting above.
-            if old == 0 { scrollPosition.scrollTo(id: CookScroll.main, anchor: .top) }
+            max(0, -(geometry.contentOffset.y + geometry.contentInsets.top))
+        } action: { _, new in
+            pull = new
+            if new > TodayPull.threshold { pullIsArmed = true }
+        }
+        .onScrollPhaseChange { old, new in
+            if new == .interacting { pullIsArmed = false }
+            // Let go after a long enough pull: today's screen drops in.
+            if old == .interacting, new != .interacting, pullIsArmed {
+                pullIsArmed = false
+                withAnimation(.spring(duration: 0.5, bounce: 0.25)) { showsToday = true }
+            }
+        }
+        .sensoryFeedback(.impact(weight: .medium), trigger: pullIsArmed) { _, armed in armed }
+        .overlay {
+            // While pulling, today's screen peeks in from the top; let go and it drops into place.
+            GeometryReader { proxy in
+                let height = proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom
+                if showsToday || pull > 0 {
+                    todayScreen
+                        .offset(y: showsToday ? 0 : -height + pull * 1.6)
+                        .transition(.move(edge: .top))
+                }
+            }
         }
         .task {
             // Today's events from the iPhone Calendar, if you turned them on in the Journal.
@@ -311,27 +331,74 @@ struct CookView: View {
 
     private var hasToday: Bool { !todaysPlans.isEmpty || !todaysMeals.isEmpty || !todaysEvents.isEmpty }
 
-    /// A small hint at the top: what's planned today, and that it's waiting above.
+    /// The heading on the Cook screen: what's on today. Pull down (or tap) for the details.
     private var todayHint: some View {
-        let names = (todaysPlans.map(\.title) + todaysMeals.map(\.title) + todaysEvents.map(\.title)).joined(separator: ", ")
+        let names = (todaysPlans.map(\.title) + todaysMeals.map(\.title) + todaysEvents.map(\.title))
+            .joined(separator: ", ")
+        let progress = min(1, pull / TodayPull.threshold)
         return Button {
-            withAnimation(.smooth) { scrollPosition.scrollTo(id: CookScroll.today, anchor: .top) }
+            withAnimation(.spring(duration: 0.5, bounce: 0.25)) { showsToday = true }
         } label: {
-            Label("Today: \(names)", systemImage: "chevron.compact.down")
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(1)
+            VStack(spacing: 2) {
+                Image(systemName: "chevron.compact.down")
+                    .font(.title3)
+                    .offset(y: progress * 6)
+                    .scaleEffect(1 + progress * 0.3)
+                Text(names.isEmpty ? "Today: nothing planned" : "Today: \(names)")
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(Color.inkSecondary)
+            .opacity(0.75 + progress * 0.25)
         }
-        .buttonStyle(.glass)
-        .accessibilityHint("Shows what's planned for today. You can also pull the screen down.")
+        .buttonStyle(.plain)
+        .accessibilityLabel(names.isEmpty ? "Today: nothing planned" : "Today: \(names)")
+        .accessibilityHint("Opens today's dishes. You can also pull the screen down.")
+    }
+
+    /// The second screen above Cook: today's dishes in full. Push it back up (or tap the button) to return.
+    private var todayScreen: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Today").font(.largeTitle.bold()).fontDesign(.rounded)
+                    Text(Date.now, format: .dateTime.weekday(.wide).day().month(.wide))
+                        .font(.headline).foregroundStyle(Color.inkSecondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding([.horizontal, .top])
+                todaySection
+            }
+            // Pushing up past the bottom closes it, like pulling down opened it.
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.y + geometry.containerSize.height - geometry.contentInsets.bottom
+                    > max(geometry.contentSize.height, geometry.containerSize.height - geometry.contentInsets.top
+                          - geometry.contentInsets.bottom) + TodayPull.threshold
+            } action: { _, pushedFar in
+                if pushedFar { withAnimation(.spring(duration: 0.45, bounce: 0.2)) { showsToday = false } }
+            }
+            Button {
+                withAnimation(.spring(duration: 0.45, bounce: 0.2)) { showsToday = false }
+            } label: {
+                VStack(spacing: 2) {
+                    Image(systemName: "chevron.compact.up").font(.title3)
+                    Text("Back to cooking").font(.subheadline.weight(.semibold))
+                }
+                .foregroundStyle(Color.inkSecondary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+        }
+        .background { PaintedWall(mode: .cook) }
+        .sensoryFeedback(.impact(weight: .light), trigger: showsToday)
     }
 
     /// Pull down: the dishes planned for today, each with the playlist you already made.
     /// Always there (even on empty days), so pulling down always shows something.
     private var todaySection: some View {
             VStack(alignment: .leading, spacing: 12) {
-                Label("Planned for today", systemImage: "calendar")
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
                 if !hasToday {
                     Text("Nothing planned for today. Plan a dish in the Journal and it shows up here.")
                         .font(.subheadline)
@@ -390,6 +457,7 @@ struct CookView: View {
             addedCount = nil
             reply = nil
             scrollPosition.scrollTo(id: CookScroll.main, anchor: .top)
+            showsToday = false
         }
         if meal.steps.isEmpty { Task { await makePlan(language: listener.languageCode) } }
     }
@@ -402,6 +470,7 @@ struct CookView: View {
             steps = []
             reply = nil
             scrollPosition.scrollTo(id: CookScroll.main, anchor: .top)
+            showsToday = false
         }
         Task { await makePlan(language: listener.languageCode) }
     }
@@ -416,6 +485,7 @@ struct CookView: View {
             addedCount = nil
             reply = nil
             scrollPosition.scrollTo(id: CookScroll.main, anchor: .top)
+            showsToday = false
         }
         // Nothing planned step by step yet: let the Sous chef write the steps.
         if plan.steps.isEmpty { Task { await makePlan(language: listener.languageCode) } }
@@ -1311,6 +1381,10 @@ enum CookTimerAlarm {
 
 /// Places in the Cook screen to scroll to.
 enum CookScroll {
-    static let today = "today"
     static let main = "main"
+}
+
+/// How far you pull Cook down before today's screen opens.
+enum TodayPull {
+    static let threshold: CGFloat = 90
 }

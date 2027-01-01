@@ -1,5 +1,9 @@
 # Progress (newest first)
 
+## 1 January 2027: Today is its own screen in Cook
+- Cook now shows only a small "Today: …" heading. Pull down past a point (you feel a tap) and let go: a separate Today screen drops in with the dishes, meals and calendar events.
+- Push up at the bottom of the Today screen, or tap "Back to cooking", to return.
+
 ## 1 January 2027: Cook pull-down always works
 - The area above the Cook screen is now always there, so pulling down always shows something. On empty days it says "Nothing planned for today".
 - Dishes from the Journal for today now show up there too: plans and logged meals, each with "Cook this".
