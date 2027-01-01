@@ -25,6 +25,15 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Group {
+                Section {
+                    NavigationLink {
+                        MoreSettingsView()
+                    } label: {
+                        Label("More settings", systemImage: "slider.horizontal.3")
+                    }
+                } footer: {
+                    Text("Colour theme, Light or Dark, and the brushed glaze.")
+                }
                 Section("Chef") {
                     TextField("Your name", text: $name, prompt: Text("Your name").foregroundStyle(Color.inkSecondary))
                     Picker("Cooking level", selection: $level) {

@@ -1,5 +1,14 @@
 # Progress (newest first)
 
+## 2027-01-01 – Colour themes stages 1 and 2: 12 themes, More settings, brushed glaze
+
+- **More settings** (Settings → top row): a new screen for extra settings. Later settings go here too.
+- **Stage 1, themes:** `Themes.swift` (from ChefThemes.zip) has 12 pottery themes. Each gives every tab its own wall and accent. Dark mode always uses brass accents. `Mode.color`, `wall` and `onAccent` now come from the chosen theme instead of the Paint colour sets. The default is Kiln earth. More settings shows the 12 themes as swatches, plus Appearance (Match iPhone / Light / Dark), applied app-wide with `preferredColorScheme`.
+- **Stage 2, glaze:** with "Brushed glaze" on (the default), the walls get the brushed texture (Brushed<Tab>, light and dark) and gold seams (Seam<Tab>) from `Assets.xcassets/Theme`. Off gives the old plain matte limewash.
+- Tests: 141 pass. New: 12 unique themes, fallback to Kiln earth, every theme readable at 4.5:1 or better (button text, dark buttons, accent on wall), appearance choices.
+- The old `<Tab>Accent/Wall/OnAccent` colour sets in the Paint folder are no longer used by the app. They are kept for now. `PaintInkSecondary` and `PaintCardFill` are still used.
+- The theme prompt text wasn't in the zip, so the stage split above is my reading of it.
+
 ## 2027-01-01 – Music stages 2–4: real songs, a mix, play it
 
 - **Play test** (Settings → Apple Music test): finds 3 Norah Jones songs with Apple's iTunes search and plays them in the Music app (`MPMusicPlayerController.systemMusicPlayer.setQueue(with:)`). Asks for Music access on the tap (`NSAppleMusicUsageDescription`). Whether it plays with a free Apple account (no Apple Music subscription) still needs checking on the iPhone.

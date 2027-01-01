@@ -11,6 +11,7 @@ import SwiftData
 
 struct RootView: View {
     @AppStorage("onboarded") private var onboarded = false
+    @AppStorage("appearance") private var appearance = ChefAppearance.system.rawValue
     @State private var showSplash = true
     @State private var showQuote = false
     @State private var splashTimer: Task<Void, Never>?
@@ -25,6 +26,7 @@ struct RootView: View {
                     .zIndex(1)
             }
         }
+        .preferredColorScheme(ChefAppearance(rawValue: appearance)?.colorScheme)
         .onOpenURL { url in
             // chef://shop (from the widget) opens that tab.
             if url.scheme == "chef", let host = url.host(), Mode(rawValue: host) != nil {

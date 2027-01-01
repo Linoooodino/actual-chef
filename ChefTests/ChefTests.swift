@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import SwiftUI
 import SwiftData
 import Testing
 @testable import MyApp
@@ -1125,8 +1126,10 @@ struct TabPagingTests {
 
     @Test func phasesAddThirtyMinutesForEating() {
         let phases = MixRules.phases(for: MusicBrief(genres: ["Jazz"]), stepMinutes: 45)
-        #expect(phases.map(\.name) == ["Prep", "Cook", "Eat"])
-        #expect(phases.map(\.minutes).reduce(0, +) == 45 + 30)
+        let names: [String] = phases.map(\.name)
+        let total: Int = phases.map(\.minutes).reduce(0, +)
+        #expect(names == ["Prep", "Cook", "Eat"])
+        #expect(total == 75)
     }
 
     @Test func mixFollowsEveryRule() {
@@ -1190,5 +1193,51 @@ struct TabPagingTests {
         #expect(items.first { $0.name == "term" }?.value == "Chet Baker")
         #expect(items.first { $0.name == "attribute" }?.value == "artistTerm")
         #expect(url.host() == "itunes.apple.com")
+    }
+}
+
+// MARK: - Colour themes
+
+struct ColourThemeTests {
+    private func luminance(_ hex: UInt32) -> Double {
+        func channel(_ v: UInt32) -> Double {
+            let c = Double(v & 0xFF) / 255
+            return c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * channel(hex >> 16) + 0.7152 * channel(hex >> 8) + 0.0722 * channel(hex)
+    }
+
+    private func contrast(_ a: UInt32, _ b: UInt32) -> Double {
+        let (x, y) = (luminance(a), luminance(b))
+        return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+    }
+
+    @Test func twelveThemesWithUniqueIDsAndNames() {
+        #expect(ChefTheme.all.count == 12)
+        #expect(Set(ChefTheme.all.map(\.id)).count == 12)
+        #expect(Set(ChefTheme.all.map(\.name)).count == 12)
+    }
+
+    @Test func unknownThemeFallsBackToKilnEarth() {
+        #expect(ChefTheme.with(id: "nope").name == "Kiln earth")
+        #expect(ChefTheme.with(id: "J").name == "Cobalt")
+    }
+
+    /// Text on buttons and accents on walls stay readable (WCAG 4.5:1) in every theme, light and dark.
+    @Test func everyThemeIsReadable() {
+        for theme in ChefTheme.all {
+            for mode in Mode.allCases {
+                let paint = theme.paint(for: mode)
+                #expect(contrast(ChefTheme.cream, paint.accent) >= 4.5, "\(theme.name) \(mode) light button")
+                #expect(contrast(paint.dark, ChefTheme.brass) >= 4.5, "\(theme.name) \(mode) dark button")
+                #expect(contrast(paint.accent, paint.light) >= 4.5, "\(theme.name) \(mode) light accent")
+            }
+        }
+    }
+
+    @Test func appearanceChoices() {
+        #expect(ChefAppearance.system.colorScheme == nil)
+        #expect(ChefAppearance.light.colorScheme == .light)
+        #expect(ChefAppearance.dark.colorScheme == .dark)
     }
 }

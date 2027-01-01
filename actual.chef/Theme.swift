@@ -22,26 +22,31 @@ enum Mode: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Matte paint colours from the asset catalog (Paint folder), each with a light and dark version.
-    /// Accent: tints, icons and filled buttons.
-    var color: Color { Color("\(rawValue.capitalized)Accent") }
-    /// The painted wall behind the tab's screens.
-    var wall: Color { Color("\(rawValue.capitalized)Wall") }
-    /// Text and icons drawn on top of `color`.
-    var onAccent: Color { Color("\(rawValue.capitalized)OnAccent") }
+    // color, wall and onAccent come from the chosen colour theme (Themes.swift).
 
     /// Tabs shown in the app, in order.
     static let tabs: [Mode] = Mode.allCases
 }
 
-/// Matte painted wall: flat colour, soft limewash, fine grain.
+/// The tab's painted wall in the chosen theme. With "Brushed glaze" on, a brushed glaze texture
+/// and fine gold seams go on top; with it off, the plain matte limewash.
 struct PaintedWall: View {
     let mode: Mode
+    private var store: ThemeStore { .shared }
 
     var body: some View {
         mode.wall
-            .overlay { Image("PaintWash").resizable().scaledToFill().blendMode(.softLight) }
+            .overlay {
+                if store.isBrushed {
+                    Image("Brushed\(mode.title)").resizable().scaledToFill().blendMode(.softLight)
+                } else {
+                    Image("PaintWash").resizable().scaledToFill().blendMode(.softLight)
+                }
+            }
             .overlay { Image("PaintGrain").resizable(resizingMode: .tile).blendMode(.softLight) }
+            .overlay {
+                if store.isBrushed { Image("Seam\(mode.title)").resizable().scaledToFill() }
+            }
             .compositingGroup()
             .clipped()
             .ignoresSafeArea()
