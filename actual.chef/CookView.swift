@@ -142,8 +142,12 @@ struct CookView: View {
         .toolbar {
             // The music for this dish, always in the same place.
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Music", systemImage: maker.mix.isEmpty ? "music.note" : "music.note.list") { showsMusic = true }
-                    .foregroundStyle(Mode.cook.color)     // the same beige as the mic and the chef badge
+                Button { showsMusic = true } label: {
+                    // The same beige as the mic and the chef badge.
+                    Image(systemName: maker.mix.isEmpty ? "music.note" : "music.note.list")
+                        .foregroundStyle(Mode.cook.color)
+                }
+                .accessibilityLabel("Music")
                     .accessibilityHint(maker.mix.isEmpty ? "Make a playlist for your dish" : "Your playlist is ready")
             }
         }
@@ -179,8 +183,12 @@ struct CookView: View {
         }
         // Cook eases back and darkens while today's card is up.
         .scaleEffect(1 - 0.04 * todayProgress, anchor: .top)
-        .overlay { todayDimming }
-        .overlay { todayDrawer }
+        .overlay {
+            ZStack {
+                todayDimming
+                todayDrawer
+            }
+        }
         .sensoryFeedback(.impact(weight: .medium), trigger: showsToday)
         .fullScreenCover(isPresented: $isCooking) {
             CookingSessionView(title: title, steps: steps) {
@@ -339,9 +347,23 @@ struct CookView: View {
             Color.black.opacity(0.5 * todayProgress)
                 .ignoresSafeArea()
                 .contentShape(.rect)
-                .onTapGesture { setToday(false) }
-                .gesture(todayDragGesture)
-                .accessibilityHidden(true)
+                // One gesture for both: a short touch is a tap and closes; a swipe drags the card.
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            if abs(value.translation.height) > 8 { todayDrag = max(0, value.translation.height) }
+                        }
+                        .onEnded { value in
+                            let moved = abs(value.translation.width) + abs(value.translation.height)
+                            if moved < 12 || value.predictedEndTranslation.height > (drawerHeight + 24) * 0.3 {
+                                setToday(false)
+                            } else {
+                                setToday(true)
+                            }
+                        }
+                )
+                .accessibilityAddTraits(.isButton)
+                .accessibilityLabel("Close today")
         }
     }
 
@@ -350,7 +372,6 @@ struct CookView: View {
         let progress = todayProgress
 
         return ZStack(alignment: .bottom) {
-            Color.clear
             todayPanel
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { drawerHeight = $0 }
                 .offset(y: offset)
@@ -358,6 +379,7 @@ struct CookView: View {
                 .allowsHitTesting(showsToday)
                 .gesture(todayDragGesture)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         // The card slides in from the bottom edge of Cook, never over the tab bar.
         .clipped()
     }
@@ -436,8 +458,9 @@ struct CookView: View {
         .padding(.top, 4)
         .frame(maxWidth: .infinity, alignment: .top)
         .background {
-            PaintedWall(mode: .cook)
-                .clipShape(.rect(cornerRadius: 32))
+            // Clean: the plain wall colour, no kintsugi seams or brush texture.
+            RoundedRectangle(cornerRadius: 32)
+                .fill(Mode.cook.wall)
                 .shadow(color: .black.opacity(0.35), radius: 18, y: -2)
         }
         .overlay {

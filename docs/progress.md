@@ -1,5 +1,11 @@
 # Progress (newest first)
 
+## 1 January 2027: Tap outside closes Today, clean Today card, move food at home
+- Cook: tapping anywhere outside the Today card now closes it. A short tap and a swipe are handled by one gesture, so they can't block each other.
+- The Today card is clean: plain wall colour with no kintsugi seams or brush texture.
+- The music note's beige is set on the symbol itself, so it really shows.
+- At home: long-press a food, then "Move to" Fridge, Pantry or Freezer. A guessed date is worked out again for the new place (minced meat in the freezer → ~90 days). A date you entered yourself stays.
+
 ## 1 January 2027: Real best-by dates, smoother Today card, beige music note
 - At home guesses dates from the new list of 750 foods (`ShelfLife.swift`, numbers unchanged). Milk 7 days, minced meat 1, apples 5 weeks, pasta 2 years, salt no date. Foods not on the list still use the cautious rules by food type. Guessed dates keep their "~", and food that already has a date isn't touched.
 - Tests: 750 foods with no double names, every shop food (except Household) is found, and the fridge, shelf and freezer examples.

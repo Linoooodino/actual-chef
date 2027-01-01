@@ -99,6 +99,14 @@ struct PantryList: View {
                             PantryTile(item: item) { editing = item }
                                 .contextMenu {
                                     Button("Running low", systemImage: "cart.badge.plus") { runningLow(item) }
+                                    // Put it somewhere else at home, e.g. into the freezer.
+                                    Section("Move to") {
+                                        ForEach(pantryPlaces.filter { $0 != item.place }, id: \.self) { place in
+                                            Button(PantryLogic.displayName(for: place), systemImage: PantryLogic.symbol(for: place)) {
+                                                withAnimation(.snappy) { PantryLogic.move(item, to: place) }
+                                            }
+                                        }
+                                    }
                                     Button("Delete", systemImage: "trash", role: .destructive) { context.delete(item) }
                                 }
                         }

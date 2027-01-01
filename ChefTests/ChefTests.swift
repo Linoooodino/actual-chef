@@ -529,6 +529,22 @@ struct AtHomeTests {
         #expect(PantryLogic.estimatedDays(for: "Toilet paper", place: "Shelf") == nil)
     }
 
+    @Test func movingFoodWorksOutTheGuessAgainButKeepsYourDate() {
+        let mince = PantryLogic.makeItem(name: "Minced meat", place: "Fridge", now: jan1)
+        PantryLogic.move(mince, to: "Freezer", now: jan1)
+        #expect(mince.place == "Freezer")
+        #expect(days(mince.bestBy) == 90)
+        #expect(mince.bestByIsGuess)
+
+        let milk = PantryLogic.makeItem(name: "Milk", place: "Fridge", now: jan1)
+        let yours = Calendar.current.date(byAdding: .day, value: 3, to: jan1)!
+        milk.bestBy = yours
+        milk.bestByIsGuess = false
+        PantryLogic.move(milk, to: "Freezer", now: jan1)
+        #expect(milk.bestBy == yours)
+        #expect(milk.icon == "🥛")
+    }
+
     @Test func shelfIsShownAsPantry() {
         #expect(PantryLogic.displayName(for: "Shelf") == "Pantry")
         #expect(PantryLogic.displayName(for: "Fridge") == "Fridge")

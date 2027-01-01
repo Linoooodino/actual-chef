@@ -53,6 +53,15 @@ enum PantryLogic {
         places.first { $0.caseInsensitiveCompare(text.trimmingCharacters(in: .whitespaces)) == .orderedSame } ?? "Shelf"
     }
 
+    /// The SF Symbol for a place, for menus.
+    static func symbol(for place: String) -> String {
+        switch place {
+        case "Fridge": "refrigerator"
+        case "Freezer": "snowflake"
+        default: "cabinet"
+        }
+    }
+
     static func icon(for place: String) -> String {
         switch place {
         case "Fridge": "🥛"
@@ -732,6 +741,19 @@ enum CommonAmounts {
 // MARK: - At home (pantry) extras
 
 extension PantryLogic {
+    /// Moves food to another place at home (e.g. minced meat into the freezer). A guessed date is worked out
+    /// again for the new place, counted from now; a date you entered yourself stays as it is.
+    static func move(_ item: PantryItem, to place: String, now: Date = .now) {
+        guard item.place != place else { return }
+        // Unknown foods show their place's icon; keep that matching. Known foods keep their own.
+        if GroceryCatalog.emoji(for: item.name) == "🛒", item.icon == icon(for: item.place) { item.icon = icon(for: place) }
+        item.place = place
+        if item.bestBy == nil || item.bestByIsGuess {
+            item.bestBy = estimatedUseBy(for: item.name, place: place, from: now)
+            item.bestByIsGuess = item.bestBy != nil
+        }
+    }
+
     /// "Shelf" is stored (so old data keeps working) but shown as "Pantry".
     static func displayName(for place: String) -> String { place == "Shelf" ? "Pantry" : place }
 
