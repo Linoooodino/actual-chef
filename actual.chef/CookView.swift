@@ -48,12 +48,10 @@ struct CookView: View {
     @State private var playlistPlan: ProjectPlan?
     /// Opens on the main screen; today's dishes sit above it.
     @State private var scrollPosition = ScrollPosition(id: CookScroll.main, anchor: .top)
-    /// How far the Cook screen is pulled down past its top, in points.
-    @State private var pull: CGFloat = 0
-    /// True once you've pulled far enough: letting go opens today's screen.
-    @State private var pullIsArmed = false
-    /// Today's screen, which slides down over Cook.
+    /// Today's drawer is open (swiped up from the bottom of Cook).
     @State private var showsToday = false
+    /// How far your finger has moved the drawer while dragging it, in points.
+    @State private var todayDrag: CGFloat = 0
     @State private var calendarStore = CalendarStore()
     /// Set in the Journal: show the iPhone Calendar's events too.
     @AppStorage("showCalendarEvents") private var showCalendarEvents = false
@@ -73,7 +71,6 @@ struct CookView: View {
             VStack(spacing: 28) {
                 if let aiReason { AIUnavailableBanner(reason: aiReason) }
 
-                todayHint
 
                 header
 
@@ -124,33 +121,6 @@ struct CookView: View {
           .scrollTargetLayout()
         }
         .scrollPosition($scrollPosition)
-        // Pulling down past the top: measure how far, so letting go far enough opens today's screen.
-        .onScrollGeometryChange(for: CGFloat.self) { geometry in
-            max(0, -(geometry.contentOffset.y + geometry.contentInsets.top))
-        } action: { _, new in
-            pull = new
-            if new > TodayPull.threshold { pullIsArmed = true }
-        }
-        .onScrollPhaseChange { old, new in
-            if new == .interacting { pullIsArmed = false }
-            // Let go after a long enough pull: today's screen drops in.
-            if old == .interacting, new != .interacting, pullIsArmed {
-                pullIsArmed = false
-                withAnimation(.spring(duration: 0.5, bounce: 0.25)) { showsToday = true }
-            }
-        }
-        .sensoryFeedback(.impact(weight: .medium), trigger: pullIsArmed) { _, armed in armed }
-        .overlay {
-            // While pulling, today's screen peeks in from the top; let go and it drops into place.
-            GeometryReader { proxy in
-                let height = proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom
-                if showsToday || pull > 0 {
-                    todayScreen
-                        .offset(y: showsToday ? 0 : -height + pull * 1.6)
-                        .transition(.move(edge: .top))
-                }
-            }
-        }
         .task {
             // Today's events from the iPhone Calendar, if you turned them on in the Journal.
             if showCalendarEvents { calendarStore.load(month: .now) }
@@ -191,14 +161,20 @@ struct CookView: View {
         }
         .sheet(item: $playlistPlan) { SavedPlaylistView(plan: $0) }
         .safeAreaBar(edge: .bottom) {
-            if !steps.isEmpty {
-                Button("Start cooking", systemImage: "flame") { isCooking = true }
-                    .buttonStyle(.glassProminent)
-                    .foregroundStyle(Mode.cook.onAccent)
-                    .controlSize(.large)
-                    .padding()
+            VStack(spacing: 0) {
+                if !steps.isEmpty {
+                    Button("Start cooking", systemImage: "flame") { isCooking = true }
+                        .buttonStyle(.glassProminent)
+                        .foregroundStyle(Mode.cook.onAccent)
+                        .controlSize(.large)
+                        .padding([.horizontal, .top])
+                }
+                // Room for the "Today: …" handle, so nothing hides behind it.
+                Color.clear.frame(height: TodayDrawer.handleHeight)
             }
         }
+        .overlay { todayDrawer }
+        .sensoryFeedback(.impact(weight: .medium), trigger: showsToday)
         .fullScreenCover(isPresented: $isCooking) {
             CookingSessionView(title: title, steps: steps) {
                 // Clear the plan once the meal is saved to the journal.
@@ -331,68 +307,110 @@ struct CookView: View {
 
     private var hasToday: Bool { !todaysPlans.isEmpty || !todaysMeals.isEmpty || !todaysEvents.isEmpty }
 
-    /// The heading on the Cook screen: what's on today. Pull down (or tap) for the details.
-    private var todayHint: some View {
-        let names = (todaysPlans.map(\.title) + todaysMeals.map(\.title) + todaysEvents.map(\.title))
-            .joined(separator: ", ")
-        let progress = min(1, pull / TodayPull.threshold)
-        return Button {
-            withAnimation(.spring(duration: 0.5, bounce: 0.25)) { showsToday = true }
-        } label: {
-            VStack(spacing: 2) {
-                Image(systemName: "chevron.compact.down")
-                    .font(.title3)
-                    .offset(y: progress * 6)
-                    .scaleEffect(1 + progress * 0.3)
-                Text(names.isEmpty ? "Today: nothing planned" : "Today: \(names)")
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-            }
-            .foregroundStyle(Color.inkSecondary)
-            .opacity(0.75 + progress * 0.25)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(names.isEmpty ? "Today: nothing planned" : "Today: \(names)")
-        .accessibilityHint("Opens today's dishes. You can also pull the screen down.")
+    /// "Focaccia, Blueberry Pancakes": everything on today.
+    private var todayNames: String {
+        (todaysPlans.map(\.title) + todaysMeals.map(\.title) + todaysEvents.map(\.title)).joined(separator: ", ")
     }
 
-    /// The second screen above Cook: today's dishes in full. Push it back up (or tap the button) to return.
-    private var todayScreen: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Today").font(.largeTitle.bold()).fontDesign(.rounded)
-                    Text(Date.now, format: .dateTime.weekday(.wide).day().month(.wide))
-                        .font(.headline).foregroundStyle(Color.inkSecondary)
+    /// Today's drawer. Closed, only a "Today: …" handle shows at the bottom of Cook. Swipe it up and the
+    /// whole day rises with your finger; let go and it springs open or shut, depending on how far and
+    /// how fast you swiped.
+    private var todayDrawer: some View {
+        GeometryReader { proxy in
+            let closed = max(1, proxy.size.height - TodayDrawer.handleHeight)
+            let raw = (showsToday ? 0 : closed) + todayDrag
+            // Past either end it only gives a little, like rubber.
+            let offset = raw < 0 ? raw * 0.15 : raw > closed ? closed + (raw - closed) * 0.15 : raw
+            let progress = min(1, max(0, 1 - offset / closed))
+
+            ZStack(alignment: .top) {
+                // Cook dims behind the open drawer; tap it to close.
+                Color.black.opacity(0.35 * progress)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(showsToday)
+                    .onTapGesture { setToday(false) }
+                    .accessibilityHidden(true)
+
+                VStack(spacing: 0) {
+                    ZStack {
+                        todayHandle.opacity(max(0, 1 - progress * 2.5))
+                        todayHeader.opacity(progress)
+                    }
+                    .frame(height: TodayDrawer.handleHeight)
+                    .contentShape(.rect)
+                    .gesture(todayDragGesture(closed: closed))
+                    .onTapGesture { setToday(!showsToday) }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(todayNames.isEmpty ? "Today: nothing planned" : "Today: \(todayNames)")
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHint(showsToday ? "Closes today's dishes" : "Opens today's dishes. You can also swipe up.")
+
+                    // Only built while visible, so the closed drawer never blocks the tab bar.
+                    if progress > 0.01 {
+                        ScrollView { todaySection }
+                            .opacity(progress)
+                            .scrollDisabled(!showsToday)
+                    }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding([.horizontal, .top])
-                todaySection
-            }
-            // Pushing up past the bottom closes it, like pulling down opened it.
-            .onScrollGeometryChange(for: Bool.self) { geometry in
-                geometry.contentOffset.y + geometry.containerSize.height - geometry.contentInsets.bottom
-                    > max(geometry.contentSize.height, geometry.containerSize.height - geometry.contentInsets.top
-                          - geometry.contentInsets.bottom) + TodayPull.threshold
-            } action: { _, pushedFar in
-                if pushedFar { withAnimation(.spring(duration: 0.45, bounce: 0.2)) { showsToday = false } }
-            }
-            Button {
-                withAnimation(.spring(duration: 0.45, bounce: 0.2)) { showsToday = false }
-            } label: {
-                VStack(spacing: 2) {
-                    Image(systemName: "chevron.compact.up").font(.title3)
-                    Text("Back to cooking").font(.subheadline.weight(.semibold))
+                .frame(height: proxy.size.height, alignment: .top)
+                .background {
+                    if progress > 0.01 {
+                        PaintedWall(mode: .cook)
+                            .ignoresSafeArea(edges: .bottom)
+                            .clipShape(.rect(topLeadingRadius: 32, topTrailingRadius: 32))
+                            .shadow(color: .black.opacity(0.3), radius: 20, y: -4)
+                            .opacity(progress)
+                    }
                 }
-                .foregroundStyle(Color.inkSecondary)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .contentShape(.rect)
+                .offset(y: offset)
             }
-            .buttonStyle(.plain)
         }
-        .background { PaintedWall(mode: .cook) }
-        .sensoryFeedback(.impact(weight: .light), trigger: showsToday)
+    }
+
+    /// The drawer follows your finger; a quick flick is enough to open or close it.
+    private func todayDragGesture(closed: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 4)
+            .onChanged { todayDrag = $0.translation.height }
+            .onEnded { value in
+                let flick = value.predictedEndTranslation.height
+                setToday(showsToday ? flick < closed * 0.3 : flick < -closed * 0.2)
+            }
+    }
+
+    private func setToday(_ open: Bool) {
+        withAnimation(.spring(duration: 0.5, bounce: 0.28)) {
+            showsToday = open
+            todayDrag = 0
+        }
+    }
+
+    /// Closed: a glass pill at the bottom of Cook.
+    private var todayHandle: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "chevron.compact.up").font(.title3)
+            Text(todayNames.isEmpty ? "Today: nothing planned" : "Today: \(todayNames)")
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 12)
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .padding(.horizontal)
+    }
+
+    /// Open: the top of the drawer, with a grabber you can pull back down.
+    private var todayHeader: some View {
+        VStack(spacing: 8) {
+            Capsule().fill(Color.inkSecondary).frame(width: 40, height: 5)
+            HStack(alignment: .firstTextBaseline) {
+                Text("Today").font(.title.bold()).fontDesign(.rounded)
+                Text(Date.now, format: .dateTime.weekday(.wide).day().month(.wide))
+                    .font(.subheadline).foregroundStyle(Color.inkSecondary)
+                Spacer()
+            }
+            .padding(.horizontal)
+        }
+        .padding(.top, 8)
     }
 
     /// Pull down: the dishes planned for today, each with the playlist you already made.
@@ -1384,7 +1402,8 @@ enum CookScroll {
     static let main = "main"
 }
 
-/// How far you pull Cook down before today's screen opens.
-enum TodayPull {
-    static let threshold: CGFloat = 90
+/// Sizes for today's drawer in Cook.
+enum TodayDrawer {
+    /// The strip that shows when closed (the "Today: …" handle) and the drawer's header when open.
+    static let handleHeight: CGFloat = 64
 }

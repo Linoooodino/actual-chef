@@ -1,5 +1,9 @@
 # Progress (newest first)
 
+## 1 January 2027: Today drawer swipes up from the bottom of Cook
+- The "Today: …" handle now sits at the bottom of Cook. Swipe it up and the Today panel rises with your finger, gives a little at the ends like rubber, and springs open or shut depending on how far and fast you swiped. You feel a tap when it settles.
+- Cook dims behind it. Swipe the header down, tap the dimmed part, or tap the header to close. The pull-down version is gone.
+
 ## 1 January 2027: Today is its own screen in Cook
 - Cook now shows only a small "Today: …" heading. Pull down past a point (you feel a tap) and let go: a separate Today screen drops in with the dishes, meals and calendar events.
 - Push up at the bottom of the Today screen, or tap "Back to cooking", to return.
