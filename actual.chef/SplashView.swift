@@ -24,6 +24,9 @@ struct SplashView: View {
     @State private var appeared = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
+    /// The icon picked in More settings; the gold icons get the gold hat.
+    @AppStorage("appIcon") private var appIcon = ChefIcon.chrome.rawValue
+    private var isGold: Bool { (ChefIcon(rawValue: appIcon) ?? .chrome).isGold }
 
     var body: some View {
         ZStack {
@@ -35,13 +38,13 @@ struct SplashView: View {
 
             // Same size and exact screen centre as the launch-screen image (LaunchHat),
             // so the hat doesn't move when iOS hands over to the app.
-            Image("LaunchHat")                     // the chrome hat, light and dark versions
+            Image(isGold ? "LaunchHatGold" : "LaunchHat")      // chrome or gold hat, light and dark versions
                 .resizable()
                 .frame(width: 150, height: 174)
                 .overlay {
                     // The moving chrome hat. Its hat is drawn at the same size and place as the still
                     // one underneath, so the switch from the launch screen is seamless.
-                    if !reduceMotion, let video = ChromeVideo.url(dark: colorScheme == .dark) {
+                    if !reduceMotion, let video = ChromeVideo.url(dark: colorScheme == .dark, gold: isGold) {
                         LoopingVideo(url: video)
                             .frame(width: 263, height: 263)
                             .mask(RadialGradient(colors: [.black, .black, .clear], center: .center,
@@ -82,10 +85,14 @@ struct SplashView: View {
     }
 }
 
-/// The short chrome-hat videos in the app (SplashChrome-light.mp4 and SplashChrome-dark.mp4).
+/// The short hat videos in the app: SplashChrome-light/-dark.mp4 and SplashGold-light/-dark.mp4.
 enum ChromeVideo {
-    static func url(dark: Bool) -> URL? {
-        Bundle.main.url(forResource: dark ? "SplashChrome-dark" : "SplashChrome-light", withExtension: "mp4")
+    static func name(dark: Bool, gold: Bool = false) -> String {
+        (gold ? "SplashGold" : "SplashChrome") + (dark ? "-dark" : "-light")
+    }
+
+    static func url(dark: Bool, gold: Bool = false) -> URL? {
+        Bundle.main.url(forResource: name(dark: dark, gold: gold), withExtension: "mp4")
     }
 }
 

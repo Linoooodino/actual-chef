@@ -1271,3 +1271,38 @@ struct TabFadeTests {
         #expect(TabPaging.fade(offset: 900, width: 400) >= 0.35)
     }
 }
+
+// MARK: - Voice feedback and app icons
+
+struct VoiceFeedbackTests {
+    @Test func loudnessBecomesZeroToOne() {
+        #expect(VoiceLevel.normalized(decibels: -160) == 0)
+        #expect(VoiceLevel.normalized(decibels: -50) == 0)
+        #expect(VoiceLevel.normalized(decibels: 0) == 1)
+        #expect(VoiceLevel.normalized(decibels: 10) == 1)
+        #expect(VoiceLevel.normalized(decibels: .nan) == 0)
+        #expect(VoiceLevel.normalized(decibels: -20) > VoiceLevel.normalized(decibels: -35))
+    }
+
+    @Test func chefNamesTheDishAndSteps() {
+        #expect(ChefReply.planReady(title: "Risotto", steps: 5) == "Here's Risotto: 5 steps. Tap Start cooking when you're ready.")
+        #expect(ChefReply.planReady(title: " ", steps: 1) == "Here's your plan: 1 step.")
+    }
+}
+
+struct AppIconTests {
+    @Test func iconNamesMatchTheIconSets() {
+        #expect(ChefIcon.chrome.iconName == nil)
+        #expect(ChefIcon.gold.iconName == "AppIcon-Gold")
+        #expect(ChefIcon(iconName: "AppIcon-Kintsugi") == .kintsugi)
+        #expect(ChefIcon(iconName: nil) == .chrome)
+        #expect(ChefIcon(iconName: "Unknown") == .chrome)
+    }
+
+    @Test func goldIconsGetTheGoldHatVideo() {
+        #expect(!ChefIcon.chrome.isGold)
+        #expect(ChefIcon.allCases.filter(\.isGold).count == 3)
+        #expect(ChromeVideo.name(dark: true, gold: true) == "SplashGold-dark")
+        #expect(ChromeVideo.name(dark: false) == "SplashChrome-light")
+    }
+}

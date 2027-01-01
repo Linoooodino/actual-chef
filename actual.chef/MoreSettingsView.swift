@@ -45,6 +45,7 @@ struct MoreSettingsView: View {
                 } footer: {
                     Text("Brushed glaze gives the walls a brushed texture; off means flat colour with no texture. Kintsugi adds fine gold seams.")
                 }
+                AppIconPicker()
                 MusicPlayTest()
             }
             .listRowBackground(Color.paintCard)

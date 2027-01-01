@@ -26,6 +26,10 @@ struct CookView: View {
     @State private var errorMessage: String?
     @State private var isCooking = false
     @State private var isTyping = false
+    /// Chef's answer after you talk: shown under the orb and spoken aloud.
+    @State private var reply: String?
+    @AppStorage("voice") private var voice = "female"
+    @AppStorage("coaching") private var coaching = "Hints"
     @FocusState private var notesFocused: Bool
 
     private var aiReason: String? { ChefAI.unavailableReason }
@@ -44,10 +48,17 @@ struct CookView: View {
 
                 header
 
-                MicOrb(isListening: listener.isListening, isPreparing: listener.isPreparing) {
+                MicOrb(isListening: listener.isListening, isPreparing: listener.isPreparing,
+                       isThinking: isPlanning, level: listener.level) {
                     Task { await toggleListening() }
                 }
                 .disabled(isPlanning)
+
+                if let reply {
+                    ChefReplyBubble(text: reply)
+                        .id(reply)
+                        .transition(.blurReplace)
+                }
 
                 if let message = listener.errorMessage ?? errorMessage {
                     Text(message)
@@ -79,6 +90,13 @@ struct CookView: View {
             .padding(.bottom, 20)
         }
         .scrollDismissesKeyboard(.interactively)
+        .overlay {
+            if listener.isListening {
+                ListeningGlow(level: listener.level).transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.4), value: listener.isListening)
+        .animation(.snappy, value: reply)
         .navigationTitle("Cook")
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaBar(edge: .bottom) {
@@ -106,8 +124,8 @@ struct CookView: View {
             Text(firstName.isEmpty ? "What are we cooking, Chef?" : "What are we cooking, Chef \(firstName)?")
                 .font(.largeTitle.bold())
                 .fontDesign(.rounded)
-            Text(listener.isListening
-                 ? "Tell me the dish and how you'd make it. Tap again when you're done."
+            Text(isPlanning ? "Thinking…"
+                 : listener.isListening ? "Tell me the dish and how you'd make it. Tap again when you're done."
                  : "Tap the mic and talk me through it.")
                 .foregroundStyle(.secondary)
                 .contentTransition(.opacity)
@@ -242,14 +260,27 @@ struct CookView: View {
             await listener.stop()
             let said = listener.transcript
             listener.reset()
-            guard !said.isEmpty else { return }
+            guard !said.isEmpty else {
+                answer(ChefReply.didntCatch)
+                return
+            }
             notes = hasNotes ? notes + " " + said : said
+            reply = ChefReply.thinking
             // Talking is the main way in, so plan straight away.
             await makePlan()
+            if !steps.isEmpty { answer(ChefReply.planReady(title: title, steps: steps.count)) }
         } else {
             errorMessage = nil
+            reply = nil
+            Speaker.shared.stop()           // don't talk over you
             await listener.start()
         }
+    }
+
+    /// Shows Chef's answer and says it out loud, unless coaching is set to "Quiet".
+    private func answer(_ text: String) {
+        reply = text
+        if coaching != "Quiet" { Speaker.shared.say(text, voice: voice) }
     }
 
     private func use(_ food: String) {
@@ -288,55 +319,160 @@ struct CookView: View {
     }
 }
 
-/// The big purple microphone button. Rings pulse out while it's listening.
+/// The big microphone button, a bit like Siri: a soft coloured aura breathes with your voice while
+/// Chef listens, and slowly swirls while Chef thinks.
 struct MicOrb: View {
     let isListening: Bool
     let isPreparing: Bool
+    var isThinking = false
+    /// How loud you're talking, 0…1.
+    var level: Double = 0
     let action: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric private var size = 150
 
+    private var isActive: Bool { isListening || isThinking }
+
     var body: some View {
         Button(action: action) {
             ZStack {
-                if isListening && !reduceMotion {
-                    TimelineView(.animation) { context in
-                        let time = context.date.timeIntervalSinceReferenceDate
-                        ZStack {
-                            ForEach(0..<3) { ring in
-                                // Each ring grows and fades over 2 s, a third of a cycle apart.
-                                let phase = (time / 2 + Double(ring) / 3).truncatingRemainder(dividingBy: 1)
-                                Circle()
-                                    .stroke(Mode.cook.color.opacity(0.6 * (1 - phase)), lineWidth: 3)
-                                    .scaleEffect(1 + phase * 0.6)
-                            }
-                        }
-                    }
-                }
                 Circle()
                     .fill(LinearGradient(colors: [Mode.cook.color.opacity(0.75), Mode.cook.color],
                                          startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .shadow(color: Mode.cook.color.opacity(isListening ? 0.7 : 0.35),
-                            radius: isListening ? 30 : 16, y: 8)
-                    .scaleEffect(isListening ? 1.06 : 1)
+                    .shadow(color: Mode.cook.color.opacity(isActive ? 0.6 : 0.35), radius: isActive ? 26 : 16, y: 8)
+                    // Grows a little with your voice.
+                    .frame(width: size, height: size)
+                    .scaleEffect(isListening ? 1.04 + level * 0.12 : 1)
+                    .animation(.smooth(duration: 0.12), value: level)
                 if isPreparing {
                     ProgressView().tint(Mode.cook.onAccent).controlSize(.large)
                 } else {
-                    Image(systemName: isListening ? "stop.fill" : "mic.fill")
+                    Image(systemName: isThinking ? "sparkles" : isListening ? "stop.fill" : "mic.fill")
                         .font(.system(size: size * 0.32, weight: .semibold))
                         .foregroundStyle(Mode.cook.onAccent)
                         .contentTransition(.symbolEffect(.replace))
+                        .symbolEffect(.pulse, isActive: isThinking && !reduceMotion)
                 }
             }
             .frame(width: size, height: size)
-            .padding(size * 0.3)        // room for the rings
+            .background {
+                if isActive {
+                    VoiceAura(level: isListening ? level : 0.25, isThinking: isThinking)
+                        .frame(width: size * 1.6, height: size * 1.6)
+                        .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                }
+            }
+            .padding(size * 0.3)        // room for the aura
             .contentShape(.circle)
         }
         .buttonStyle(.plain)
         .animation(.spring(duration: 0.5), value: isListening)
-        .sensoryFeedback(.impact, trigger: isListening)
-        .accessibilityLabel(isListening ? "Stop listening" : "Talk to Chef")
+        .animation(.spring(duration: 0.5), value: isThinking)
+        // A soft "start" tap when Chef begins listening, a "stop" tap when it ends.
+        .sensoryFeedback(trigger: isListening) { _, listening in listening ? .start : .stop }
+        .accessibilityLabel(isThinking ? "Chef is planning" : isListening ? "Stop listening" : "Talk to Chef")
         .accessibilityHint(isListening ? "Chef makes a plan from what you said" : "Tell Chef what you want to cook")
+    }
+}
+
+/// Around the mic: a brass halo and rings that ripple out faster and wider the louder you talk.
+/// While Chef thinks, two gold arcs circle the orb instead.
+struct VoiceAura: View {
+    let level: Double
+    var isThinking = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var brass: Color { Color(uiColor: UIColor(chefHex: ChefTheme.brass)) }
+
+    var body: some View {
+        TimelineView(.animation(paused: reduceMotion)) { context in
+            let time = context.date.timeIntervalSinceReferenceDate
+            GeometryReader { geometry in
+                let side = min(geometry.size.width, geometry.size.height)
+                ZStack {
+                    // The halo breathes with your voice.
+                    Circle()
+                        .fill(brass)
+                        .frame(width: side * 0.72, height: side * 0.72)
+                        .blur(radius: side * 0.08)
+                        .scaleEffect(1 + level * 0.3)
+                        .opacity(0.5 + level * 0.5)
+                    if isThinking {
+                        ForEach(0..<2) { arc in
+                            Circle()
+                                .trim(from: 0, to: 0.22)
+                                .stroke(LinearGradient(colors: [brass, Mode.cook.color], startPoint: .leading,
+                                                       endPoint: .trailing),
+                                        style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                                .frame(width: side * 0.78, height: side * 0.78)
+                                .rotationEffect(.degrees(time * 220 + Double(arc) * 180))
+                        }
+                    } else {
+                        ForEach(0..<3) { ring in
+                            // Each ring grows and fades, a third of a cycle apart; louder = faster and wider.
+                            let phase = (time * (0.6 + level) + Double(ring) / 3).truncatingRemainder(dividingBy: 1)
+                            Circle()
+                                .stroke(Mode.cook.color.opacity(0.7 * (1 - phase)), lineWidth: 2 + level * 4)
+                                .frame(width: side * 0.66, height: side * 0.66)
+                                .scaleEffect(1 + phase * (0.25 + level * 0.3))
+                        }
+                    }
+                }
+                .frame(width: geometry.size.width, height: geometry.size.height)
+            }
+        }
+        .animation(.smooth(duration: 0.15), value: level)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A soft glow around the edge of the screen while Chef listens, like Siri. It brightens as you talk.
+struct ListeningGlow: View {
+    let level: Double
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(paused: reduceMotion)) { context in
+            let turn = context.date.timeIntervalSinceReferenceDate * 40
+            let brass = Color(uiColor: UIColor(chefHex: ChefTheme.brass))
+            let gradient = AngularGradient(
+                colors: [Mode.cook.color, brass, Mode.friends.color, Mode.shop.color, brass, Mode.cook.color],
+                center: .center, angle: .degrees(reduceMotion ? 0 : turn))
+            ZStack {
+                RoundedRectangle(cornerRadius: 56, style: .continuous)
+                    .strokeBorder(gradient, lineWidth: 10 + level * 18)
+                    .blur(radius: 18 + level * 10)
+                RoundedRectangle(cornerRadius: 56, style: .continuous)
+                    .strokeBorder(gradient, lineWidth: 2 + level * 3)
+                    .blur(radius: 2)
+            }
+            .saturation(2)
+            .opacity(0.5 + level * 0.5)
+        }
+        .animation(.smooth(duration: 0.15), value: level)
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// What Chef said back, in a small glass bubble under the orb.
+struct ChefReplyBubble: View {
+    let text: String
+
+    var body: some View {
+        Label {
+            Text(text)
+        } icon: {
+            Image(systemName: "waveform").foregroundStyle(.tint)
+        }
+        .font(.callout)
+        .multilineTextAlignment(.leading)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .glassEffect(in: .rect(cornerRadius: 18))
+        .accessibilityLabel("Chef says: \(text)")
     }
 }
 
@@ -469,7 +605,11 @@ struct CookingSessionView: View {
         case .repeatStep:
             Speaker.shared.say(step.text, voice: voice)
         case .startTimer:
-            if step.minutes > 0, timerEnd == nil { startTimer() }
+            if step.minutes > 0, timerEnd == nil {
+                startTimer()
+                Speaker.shared.say(step.minutes == 1 ? "Timer set for 1 minute." : "Timer set for \(step.minutes) minutes.",
+                                   voice: voice)
+            }
         }
     }
 
@@ -526,7 +666,12 @@ struct CookingSessionView: View {
 
     private var handsFreeBanner: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Label("Listening for “next”, “back”, “repeat” or “start timer”", systemImage: "waveform")
+            Label {
+                Text("Listening for “next”, “back”, “repeat” or “start timer”")
+            } icon: {
+                // Fills up as you talk, so you can see Chef hears you.
+                Image(systemName: "waveform", variableValue: max(listener.level, 0.15))
+            }
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.tint)
             if !listener.transcript.isEmpty {
@@ -836,4 +981,15 @@ enum CookTimerAlarm {
         try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
         return .notification(id)
     }
+}
+
+#Preview("Voice: listening and thinking") {
+    VStack(spacing: 0) {
+        MicOrb(isListening: true, isPreparing: false, level: 0.7) {}
+        MicOrb(isListening: false, isPreparing: false, isThinking: true) {}
+        ChefReplyBubble(text: ChefReply.planReady(title: "Spaghetti carbonara", steps: 6))
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background { PaintedWall(mode: .cook) }
+    .overlay { ListeningGlow(level: 0.7) }
 }

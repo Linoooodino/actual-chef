@@ -1,5 +1,21 @@
 # Progress (newest first)
 
+## 2027-01-01 – App icons, Siri-like voice feedback, Settings as a sheet
+
+- **App icons** (from ChefIcons.zip): More settings › App icon offers Chrome (main), Gold, Kintsugi and Clay (`AppIcons.swift`, `setAlternateIconName`). The alternate sets are listed in the build setting `ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES`, added by hand to project.xcproj. The gold icons also switch the starting screen to the gold hat (`LaunchHatGold` + `SplashGold-light/-dark.mp4`). iOS's own launch screen can't change per icon, so it still shows the chrome hat for a moment before the gold splash.
+- The "Prompt icons" .md file wasn't in the zip or on the Desktop/Downloads, so this follows the zip's contents.
+- **Voice, more like Siri:**
+  - The mic reads your loudness (`VoiceLevel`, polled 20×/s from the capture session, nothing recorded). The orb grows a little, rings ripple faster and wider, and a brass halo breathes as you talk.
+  - A warm glow runs around the screen edge while Chef listens (`ListeningGlow`).
+  - A "start" haptic when listening begins, a "stop" haptic when it ends.
+  - While planning, two gold arcs circle the orb (sparkles icon) and the header says "Thinking…".
+  - Chef answers in a caption under the orb and out loud, unless coaching is "Quiet": "Got it…", "Here's Risotto: 5 steps…", or "I didn't catch that…" (`ChefReply`). It stops talking when you tap the mic again.
+  - Hands-free cooking: the waveform icon fills with your voice, and "start timer" is confirmed out loud.
+  - Settings › Chef's voice shows which voice is used and suggests downloading an Enhanced/Premium voice when only the basic one is installed.
+  - Reduce Motion stops the swirling and rippling.
+- **Settings** now opens as a sheet over the whole app, with Done. No tab bar and no swiping between tabs there.
+- Tests: 148 pass.
+
 ## 2027-01-01 – Fade-and-slide tabs, tidier Settings, glaze and kintsugi switches, genre headings
 
 - **Tabs:** while you swipe, the screen's content fades as it slides (down to 35 %) and the wall stays solid. The new tab fades in as it glides into place. Tapping a tab in the tab bar now slides it in a quarter of the screen from its side and fades it in (`TabPaging.fade`, `TabPager.tapFade`, `MainView.slideIn`). It's off with Reduce Motion.

@@ -127,13 +127,21 @@ struct MusicVoiceSections: View {
 
     var body: some View {
         GenrePicker(genres: $genres, allowsLikeAll: allowsLikeAll)
-        Section("Chef's voice") {
+        Section {
             Picker("Voice", selection: $voice) {
                 Text("Female").tag("female")
                 Text("Male").tag("male")
             }
             .pickerStyle(.segmented)
             Button("Hear it") { Speaker.shared.say("Hi chef, shall we cook?", voice: voice) }
+        } header: {
+            Text("Chef's voice")
+        } footer: {
+            if let info = Speaker.shared.voiceInfo(for: voice) {
+                Text(info.canImprove
+                     ? "Chef speaks with \(info.name). For a more natural voice, download an Enhanced or Premium English voice in the iPhone's Settings › Accessibility › Spoken Content › Voices."
+                     : "Chef speaks with \(info.name).")
+            }
         }
     }
 }
@@ -190,6 +198,22 @@ struct MusicPlayTest: View {
 
     /// True while Chef is talking, so hands-free mode doesn't hear its own voice as a command.
     var isSpeaking: Bool { synthesizer.isSpeaking }
+
+    /// Stops talking straight away, e.g. when you start speaking to Chef.
+    func stop() {
+        synthesizer.stopSpeaking(at: .immediate)
+    }
+
+    /// The voice Chef uses for that gender, and whether a nicer one could be downloaded.
+    func voiceInfo(for voice: String) -> (name: String, canImprove: Bool)? {
+        guard let chosen = Self.bestVoice(male: voice == "male") else { return nil }
+        let quality = switch chosen.quality {
+        case .premium: " (Premium)"
+        case .enhanced: " (Enhanced)"
+        default: ""
+        }
+        return (chosen.name + quality, chosen.quality == .default)
+    }
 
     /// Looking up voices is slow, so remember the result per gender.
     private var voiceCache: [String: AVSpeechSynthesisVoice?] = [:]

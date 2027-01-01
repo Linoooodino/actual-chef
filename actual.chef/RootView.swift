@@ -250,11 +250,31 @@ struct ModeScreen: View {
 extension View {
     /// Chef pill in the top left that opens Settings.
     func chefToolbar() -> some View {
-        toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                NavigationLink { SettingsView() } label: { ChefPill() }
+        modifier(ChefToolbar())
+    }
+}
+
+/// Settings open as a sheet over the whole app: no tab bar, no swiping between tabs.
+private struct ChefToolbar: ViewModifier {
+    @State private var showsSettings = false
+
+    func body(content: Content) -> some View {
+        content
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { showsSettings = true } label: { ChefPill() }
+                }
             }
-        }
+            .sheet(isPresented: $showsSettings) {
+                NavigationStack {
+                    SettingsView()
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done", role: .close) { showsSettings = false }
+                            }
+                        }
+                }
+            }
     }
 }
 
