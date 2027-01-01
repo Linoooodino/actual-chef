@@ -87,10 +87,11 @@ struct SplashView: View {
                 .font(.system(.title3, design: .serif).italic())
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+                .foregroundStyle(isGold ? Color.splashGoldQuote : Color.primary)
             Text(quote.chef.uppercased())
                 .font(.caption.weight(.semibold))
                 .tracking(2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(isGold ? AnyShapeStyle(Color.splashGoldAuthor) : AnyShapeStyle(.secondary))
         }
         .opacity(showQuote ? 1 : 0)
         .offset(y: showQuote || reduceMotion ? 0 : 12)
@@ -145,6 +146,9 @@ extension Color {
     /// Behind the gold hat: #FFFCF6 → #EAE1D1 in light mode, #28211B → #060403 in dark mode.
     static let splashGoldTop = Color.adaptive(light: 0xFFFCF6, dark: 0x28211B)
     static let splashGoldBottom = Color.adaptive(light: 0xEAE1D1, dark: 0x060403)
+    /// Quote and chef's name next to the gold hat: warm beige and bronze tones.
+    static let splashGoldQuote = Color.adaptive(light: SplashGold.quoteLight, dark: SplashGold.quoteDark)
+    static let splashGoldAuthor = Color.adaptive(light: SplashGold.authorLight, dark: SplashGold.authorDark)
     static let splashTop = Color(UIColor { $0.userInterfaceStyle == .dark
         ? UIColor(red: 0.137, green: 0.137, blue: 0.153, alpha: 1)   // #232327
         : .white })
@@ -155,3 +159,11 @@ extension Color {
 
 #Preview("Light") { SplashView() }
 #Preview("Dark") { SplashView().preferredColorScheme(.dark) }
+
+/// Text colours for the gold starting screen, as hex so the tests can check they're readable.
+enum SplashGold {
+    static let quoteLight: UInt32 = 0x5E4526    // deep bronze on cream
+    static let authorLight: UInt32 = 0x7A5C33   // lighter bronze
+    static let quoteDark: UInt32 = 0xEAD5AC     // soft gold beige on dark brown
+    static let authorDark: UInt32 = 0xC4A677    // muted gold
+}

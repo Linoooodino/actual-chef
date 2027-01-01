@@ -1,5 +1,10 @@
 # Progress (newest first)
 
+## 2027-01-01 – Gold starting screen text
+- With a gold icon (Gold, Kintsugi, Glaze) the quote is bronze (light) / gold beige (dark), the chef's name a lighter bronze / muted gold (`SplashGold` in SplashView.swift). Chrome keeps the normal colours.
+- Kintsugi keeps the gold hat (confirmed by the user).
+- Test checks all four colours reach contrast 4.5 on both ends of the gradient (155 pass).
+
 ## 2027-01-01 – More human voice
 - New `ChefVoice.swift` (Speaker moved out of OnboardingView.swift).
 - Skips the robotic Eloquence and novelty voices; ranks Personal Voice > Premium > Enhanced > standard.

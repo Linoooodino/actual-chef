@@ -1213,6 +1213,17 @@ struct ColourThemeTests {
         return (max(x, y) + 0.05) / (min(x, y) + 0.05)
     }
 
+    @Test func goldSplashTextIsReadable() {
+        for background: UInt32 in [0xFFFCF6, 0xEAE1D1] {
+            #expect(contrast(SplashGold.quoteLight, background) >= 4.5)
+            #expect(contrast(SplashGold.authorLight, background) >= 4.5)
+        }
+        for background: UInt32 in [0x28211B, 0x060403] {
+            #expect(contrast(SplashGold.quoteDark, background) >= 4.5)
+            #expect(contrast(SplashGold.authorDark, background) >= 4.5)
+        }
+    }
+
     @Test func twelveThemesWithUniqueIDsAndNames() {
         #expect(ChefTheme.all.count == 12)
         #expect(Set(ChefTheme.all.map(\.id)).count == 12)
