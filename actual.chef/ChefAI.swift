@@ -93,6 +93,37 @@ enum ChefAI {
     }
 }
 
+// MARK: - Music brief
+
+@Generable
+nonisolated struct MusicBriefDraft {
+    @Guide(description: "One or two genres, copied exactly from the list of genres I like", .maximumCount(2))
+    var genres: [String]
+    @Guide(description: "Mood while preparing", .anyOf(["calm", "lively"]))
+    var prep: String
+    @Guide(description: "Mood while cooking", .anyOf(["calm", "lively"]))
+    var cook: String
+    @Guide(description: "Mood while eating", .anyOf(["calm", "lively"]))
+    var eat: String
+}
+
+extension ChefAI {
+    /// Only genres and moods. Songs always come from Apple's store, never from the model.
+    static func musicBrief(for dish: String, minutes: Int, genres: [String]) async throws -> MusicBrief {
+        let session = LanguageModelSession(instructions: """
+            You choose the mood of music for cooking a dish. Pick at most two genres from the list given. \
+            Never name songs or artists.
+            """)
+        let draft = try await session.respond(
+            to: "Dish: \(dish). Cooking takes about \(minutes) minutes. Genres I like: \(genres.joined(separator: ", ")).",
+            generating: MusicBriefDraft.self).content
+        return MusicBrief(genres: draft.genres.filter(genres.contains),
+                          prep: Mood(rawValue: draft.prep) ?? .calm,
+                          cook: Mood(rawValue: draft.cook) ?? .lively,
+                          eat: Mood(rawValue: draft.eat) ?? .calm)
+    }
+}
+
 // MARK: - Leaflets (Prospekte)
 
 @Generable

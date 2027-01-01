@@ -15,10 +15,6 @@
 	</array>
 	<key>NSAlarmKitUsageDescription</key>
 	<string>Chef sets timers for your cooking steps, so they ring and show on your Lock Screen.</string>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Chef finds supermarkets near you and reminds you of your shopping list when you arrive at your store.</string>
-	<key>NSSupportsLiveActivities</key>
-	<true/>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

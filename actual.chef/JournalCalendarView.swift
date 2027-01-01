@@ -450,6 +450,7 @@ struct PlanCard: View {
     @Environment(\.modelContext) private var context
     @State private var isAddingToCalendar = false
     @State private var isChatting = false
+    @State private var isShowingPlaylist = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -466,6 +467,11 @@ struct PlanCard: View {
             Spacer()
             Menu("Options", systemImage: "ellipsis.circle") {
                 Button("Chat about it", systemImage: "bubble.left.and.bubble.right") { isChatting = true }
+                if !plan.playlistQueries.isEmpty {
+                    Button("Playlist (\(plan.playlistQueries.count) songs)", systemImage: "music.note.list") {
+                        isShowingPlaylist = true
+                    }
+                }
                 Button("Add to Calendar", systemImage: "calendar.badge.plus") { isAddingToCalendar = true }
                 if plan.date <= .now {
                     Button("I cooked it – add to Journal", systemImage: "book") { journalIt() }
@@ -479,6 +485,7 @@ struct PlanCard: View {
         .background(.regularMaterial, in: .rect(cornerRadius: 14))
         .accessibilityElement(children: .combine)
         .navigationDestination(isPresented: $isChatting) { DishChatView(dish: .plan(plan)) }
+        .sheet(isPresented: $isShowingPlaylist) { SavedPlaylistView(plan: plan) }
         .sheet(isPresented: $isAddingToCalendar) {
             CalendarEventEditor(title: plan.title, start: plan.date,
                                 notes: plan.steps.map(\.text).joined(separator: "\n")) {
@@ -495,6 +502,42 @@ struct PlanCard: View {
     }
 }
 
+/// The songs saved with a planned meal. Tapping one searches for it on the saved platform.
+struct SavedPlaylistView: View {
+    let plan: ProjectPlan
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+
+    private var platform: MusicPlatform { MusicPlatform(rawValue: plan.platform) ?? .spotify }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Group {
+                    ForEach(plan.playlistQueries, id: \.self) { query in
+                        Button {
+                            if let url = platform.searchURL(for: query.replacingOccurrences(of: " – ", with: " ")) {
+                                openURL(url)
+                            }
+                        } label: {
+                            Label(query, systemImage: "music.note").foregroundStyle(Color.primary)
+                        }
+                        .accessibilityHint("Searches for it in \(platform.rawValue)")
+                    }
+                }
+                .listRowBackground(Color.paintCard)
+            }
+            .paintedList(.journal)
+            .navigationTitle(plan.title)
+            .navigationSubtitle("Playlist · \(platform.rawValue)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+        }
+    }
+}
+
 /// Sheet to plan a meal for a day, optionally adding it to the Calendar app.
 struct PlanMealView: View {
     @Environment(\.dismiss) private var dismiss
@@ -504,6 +547,9 @@ struct PlanMealView: View {
     @State private var stepsText = ""
     @State private var addToCalendar = true
     @State private var isShowingCalendar = false
+    @State private var maker = MixMaker()
+    @AppStorage("genres") private var genres = ""
+    @AppStorage("musicPlatform") private var platform = MusicPlatform.spotify.rawValue
 
     init(date: Date) {
         // Planning is for now or later.
@@ -527,6 +573,32 @@ struct PlanMealView: View {
                         Text("Notes")
                     } footer: {
                         Text("One per line.")
+                    }
+                    Section {
+                        Button {
+                            let minutes = CookPlan.fromLines(stepsText).steps.map(\.minutes).reduce(0, +)
+                            Task { await maker.make(dish: trimmedTitle, stepMinutes: minutes, pickedGenre: nil,
+                                                    savedGenres: genres) }
+                        } label: {
+                            HStack {
+                                Label(maker.mix.isEmpty ? "Add playlist" : "New mix", systemImage: "music.note.list")
+                                if maker.isWorking { Spacer(); ProgressView() }
+                            }
+                        }
+                        .disabled(!canSave || maker.isWorking)
+                        if let message = maker.message {
+                            Text(message).font(.footnote).foregroundStyle(Color.paintWarn)
+                        }
+                        if !maker.mix.isEmpty {
+                            Text(maker.totalText).foregroundStyle(.secondary)
+                            ForEach(maker.mix) { item in
+                                Text(item.song.query).font(.footnote).lineLimit(1)
+                            }
+                        }
+                    } header: {
+                        Text("Music")
+                    } footer: {
+                        Text("Real songs from Apple's music search, saved for \(platform).")
                     }
                     Section {
                         Toggle("Add to Calendar", isOn: $addToCalendar)
@@ -560,7 +632,10 @@ struct PlanMealView: View {
     private var trimmedTitle: String { title.trimmingCharacters(in: .whitespaces) }
 
     private func save() {
-        context.insert(ProjectPlan(title: trimmedTitle, date: date, steps: CookPlan.fromLines(stepsText).steps))
+        let plan = ProjectPlan(title: trimmedTitle, date: date, steps: CookPlan.fromLines(stepsText).steps,
+                               platform: platform)
+        plan.playlistQueries = maker.mix.map(\.song.query)
+        context.insert(plan)
         if addToCalendar { isShowingCalendar = true } else { dismiss() }
     }
 }

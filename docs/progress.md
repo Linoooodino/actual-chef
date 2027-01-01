@@ -1,5 +1,19 @@
 # Progress (newest first)
 
+## 2027-01-01 – Music stages 2–4: real songs, a mix, play it
+
+- **Play test** (Settings → Apple Music test): finds 3 Norah Jones songs with Apple's iTunes search and plays them in the Music app (`MPMusicPlayerController.systemMusicPlayer.setQueue(with:)`). Asks for Music access on the tap (`NSAppleMusicUsageDescription`). Whether it plays with a free Apple account (no Apple Music subscription) still needs checking on the iPhone.
+- **The mix** (Cook → Music):
+  - The on-device model only writes a brief: up to 2 of your genres, and calm or lively for Prep, Cook and Eat. It never names songs.
+  - Songs come from `MusicCatalog.swift` (6–8 real artists per genre, tagged calm or lively) plus the iTunes search. At most 10 artists are looked up. Only the artist name is sent, and answers are cached for 7 days.
+  - Rules (`MixRules` in MusicMix.swift, tested): at most 2 genres; exact artist name; at most 2 songs per artist and never two in a row; no explicit or duplicate songs; length = step times + 30 minutes for eating; order Prep, Cook, Eat.
+  - Shows the total time, "Swap" per song and "New mix". Without AI you pick the genre from a menu and the same rules apply.
+- **Play it:** with Apple Music you get "Play in Music" (a queue, no playlist is saved in your library), and a tapped song opens in Apple Music. With Spotify or YouTube Music, a tapped song opens a search for it.
+- **Plan a meal:** "Add playlist" makes a mix and saves it on the plan (`platform`, `playlistQueries`). The plan's ⋯ menu gets "Playlist", which lists the songs.
+- Tests: 137 pass (9 new: mix rules, swap, exact artist, iTunes answer parsing, what's sent).
+- **Before release:** check Apple's Search API terms (about 20 searches a minute; the results are meant for promoting the iTunes/Apple Music store).
+- **Still open:** Spotify login needs your Spotify Client ID and the redirect `chef://spotify-callback`. MusicKit waits for the paid developer program.
+
 ## Session, 1 January 2027
 - Done: Friends stages 3 and 4. A dish's chat now has a writing bar: "Just you" saves notes; with friends the (↑) opens Apple's Messages with "<dish>: <text>" (and the dish photo if you chose "Send the dish photo"), and only a really sent message becomes a bubble; cancel keeps your text. Without Messages (simulator): Share… or Save as note. (+) menu: Add their reply (pick friend, paste or type, optional stars → their rating), Hand over my phone to rate (full screen: name, stars, one line, Done), Send the dish photo. Top right "Cooked with": tick known names or type a new one. Day lines between days, long-press Copy / Delete. Journal "Ask a friend" and the plan card's "Chat about it" open the chat. 125 tests pass.
 - Works on the phone: not checked yet. Check: send a message to yourself; it must arrive and show as a bubble.

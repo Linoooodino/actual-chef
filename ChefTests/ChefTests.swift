@@ -1075,3 +1075,120 @@ struct TabPagingTests {
         #expect(TabPaging.decision(translation: -150, velocity: 900, width: 400) == 0)    // flicked back: stays
     }
 }
+
+// MARK: - Music mix
+
+@MainActor struct MusicMixTests {
+    /// Fake search results: 6 clean 4-minute songs per artist, plus an explicit one and one by a look-alike artist.
+    private func fakeSongs(for artists: [CatalogArtist]) -> [String: [Song]] {
+        var result: [String: [Song]] = [:]
+        var id = 1
+        for artist in artists {
+            var list: [Song] = []
+            for n in 1...6 {
+                list.append(Song(id: id, title: "\(artist.name) song \(n)", artist: artist.name, seconds: 240,
+                                 explicit: false, storeURL: nil))
+                id += 1
+            }
+            list.append(Song(id: id, title: "Rude", artist: artist.name, seconds: 240, explicit: true, storeURL: nil))
+            list.append(Song(id: id + 1, title: "Cover", artist: artist.name + " Tribute Band", seconds: 240,
+                             explicit: false, storeURL: nil))
+            // The same song twice under another ID (a re-release).
+            list.append(Song(id: id + 2, title: "\(artist.name) song 1", artist: artist.name, seconds: 240,
+                             explicit: false, storeURL: nil))
+            id += 3
+            result[artist.name] = list
+        }
+        return result
+    }
+
+    private func makeMix(seed: UInt64 = 7, stepMinutes: Int = 20) -> (mix: [MixSong], phases: [MixPhase],
+                                                                    artists: [CatalogArtist], songs: [String: [Song]]) {
+        let brief = MusicBrief(genres: ["Jazz", "Swing"])
+        let phases = MixRules.phases(for: brief, stepMinutes: stepMinutes)
+        let artists = MixRules.artistsToSearch(for: brief, seed: seed)
+        let songs = fakeSongs(for: artists)
+        return (MixRules.build(phases: phases, artists: artists, songs: songs, seed: seed), phases, artists, songs)
+    }
+
+    @Test func keepsAtMostTwoKnownGenres() {
+        #expect(MixRules.genres(["Jazz", "Swing", "Pop"]) == ["Jazz", "Swing"])
+        #expect(MixRules.genres(["Made up", "Jazz", "Jazz"]) == ["Jazz"])
+    }
+
+    @Test func searchesAtMostTenArtistsFromTheGenres() {
+        let artists = MixRules.artistsToSearch(for: MusicBrief(genres: ["Jazz", "Swing"]), seed: 1)
+        #expect(artists.count <= MixRules.maxArtistsToSearch)
+        let known = Set((MusicCatalog.artists(for: "Jazz") + MusicCatalog.artists(for: "Swing")).map(\.name))
+        #expect(artists.allSatisfy { known.contains($0.name) })
+    }
+
+    @Test func phasesAddThirtyMinutesForEating() {
+        let phases = MixRules.phases(for: MusicBrief(genres: ["Jazz"]), stepMinutes: 45)
+        #expect(phases.map(\.name) == ["Prep", "Cook", "Eat"])
+        #expect(phases.map(\.minutes).reduce(0, +) == 45 + 30)
+    }
+
+    @Test func mixFollowsEveryRule() {
+        let (mix, _, _, _) = makeMix()
+        #expect(!mix.isEmpty)
+        #expect(MixRules.isValid(mix))
+        #expect(mix.allSatisfy { !$0.song.explicit && !$0.song.artist.hasSuffix("Tribute Band") })
+        #expect(Set(mix.map(\.song.id)).count == mix.count)
+        #expect(Set(mix.map(\.song.title)).count == mix.count)
+        let perArtist = Dictionary(grouping: mix, by: \.song.artist)
+        #expect(perArtist.values.allSatisfy { $0.count <= MixRules.maxSongsPerArtist })
+        for (a, b) in zip(mix, mix.dropFirst()) { #expect(a.song.artist != b.song.artist) }
+        let order = ["Prep", "Cook", "Eat"]
+        let indices = mix.compactMap { order.firstIndex(of: $0.phase) }
+        #expect(indices == indices.sorted())
+    }
+
+    @Test func mixLastsTheStepsPlusEating() {
+        let (mix, _, _, _) = makeMix(stepMinutes: 20)
+        #expect(MixRules.totalSeconds(mix) >= (20 + 30) * 60)
+    }
+
+    @Test func swapKeepsTheRules() {
+        let (mix, phases, artists, songs) = makeMix()
+        let swapped = MixRules.swap(2, in: mix, phases: phases, artists: artists, songs: songs, seed: 99)
+        #expect(MixRules.isValid(swapped))
+        #expect(swapped.count == mix.count)
+        #expect(swapped[2].song != mix[2].song)
+        #expect(swapped[2].phase == mix[2].phase)
+    }
+
+    @Test func allowedNeedsTheExactArtist() {
+        let artist = CatalogArtist(name: "Miles Davis", mood: .calm)
+        let real = Song(id: 1, title: "So What", artist: "Miles Davis", seconds: 560, explicit: false, storeURL: nil)
+        let other = Song(id: 2, title: "So What", artist: "Miles Davis Quintet", seconds: 560, explicit: false,
+                         storeURL: nil)
+        #expect(MixRules.allowed(real, by: artist))
+        #expect(!MixRules.allowed(other, by: artist))
+    }
+
+    @Test func readsApplesSearchAnswer() throws {
+        let json = """
+        {"resultCount":3,"results":[
+          {"trackId":11,"trackName":"Blue in Green","artistName":"Miles Davis","trackTimeMillis":337000,
+           "trackExplicitness":"notExplicit","trackViewUrl":"https://music.apple.com/de/album/x?i=11"},
+          {"trackId":12,"trackName":"Loud","artistName":"Someone","trackTimeMillis":200000,
+           "trackExplicitness":"explicit"},
+          {"collectionName":"No track here"}
+        ]}
+        """
+        let songs = try ITunesSearch.songs(from: Data(json.utf8))
+        #expect(songs.count == 2)
+        #expect(songs[0] == Song(id: 11, title: "Blue in Green", artist: "Miles Davis", seconds: 337,
+                                 explicit: false, storeURL: "https://music.apple.com/de/album/x?i=11"))
+        #expect(songs[1].explicit)
+    }
+
+    @Test func searchSendsOnlyTheArtist() throws {
+        let url = try #require(ITunesSearch.url(for: "Chet Baker"))
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        #expect(items.first { $0.name == "term" }?.value == "Chet Baker")
+        #expect(items.first { $0.name == "attribute" }?.value == "artistTerm")
+        #expect(url.host() == "itunes.apple.com")
+    }
+}

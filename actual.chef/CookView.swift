@@ -71,7 +71,7 @@ struct CookView: View {
                 if !steps.isEmpty {
                     planCard
                     missingCard
-                    MusicSection(dish: title)
+                    MusicSection(dish: title, stepMinutes: steps.map(\.minutes).reduce(0, +))
                 }
             }
             .frame(maxWidth: .infinity)     // full width even when there's little to show
@@ -653,12 +653,21 @@ struct CookingSessionView: View {
 /// Music suggestions for prepping, cooking and eating, opened in Spotify or Apple Music.
 struct MusicSection: View {
     let dish: String
+    /// Total minutes of the steps; the mix lasts this long plus 30 minutes for eating.
+    var stepMinutes: Int = 0
     @AppStorage("genres") private var genres = ""
     @AppStorage("musicPlatform") private var platform = MusicPlatform.spotify.rawValue
-    @State private var phases: [PlaylistPhase] = []
-    @State private var isLoading = false
+    @Environment(\.openURL) private var openURL
+    @State private var maker = MixMaker()
+    /// A genre you picked yourself; nil lets Chef choose from your genres.
+    @State private var pickedGenre: String?
+    @State private var playMessage: String?
 
     private var selectedPlatform: MusicPlatform { MusicPlatform(rawValue: platform) ?? .spotify }
+    private var myGenres: [String] {
+        let mine = genres.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }
+        return mine.isEmpty ? allGenres : mine
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -669,38 +678,54 @@ struct MusicSection: View {
                     ForEach(MusicPlatform.allCases) { Text($0.rawValue).tag($0.rawValue) }
                 }
             }
-            Button {
-                Task { await suggest() }
-            } label: {
-                HStack {
-                    Label(phases.isEmpty ? "Suggest music" : "Suggest again", systemImage: "music.note.list")
-                    if isLoading { Spacer(); ProgressView() }
+            HStack {
+                Menu {
+                    Button(ChefAI.unavailableReason == nil ? "Let Chef choose" : "From my genres") { pickedGenre = nil }
+                    Divider()
+                    ForEach(myGenres, id: \.self) { genre in Button(genre) { pickedGenre = genre } }
+                } label: {
+                    Label(pickedGenre ?? "Your genres", systemImage: "music.quarternote.3")
                 }
-            }
-            .buttonStyle(.glass)
-            .disabled(isLoading)
-            ForEach(phases) { phase in
-                if let url = selectedPlatform.searchURL(for: phase.query) {
-                    Link(destination: url) {
-                        LabeledContent {
-                            Image(systemName: "arrow.up.right").foregroundStyle(.secondary)
-                        } label: {
-                            Label {
-                                VStack(alignment: .leading) {
-                                    Text(phase.name).font(.headline)
-                                    Text(phase.query).foregroundStyle(.secondary)
-                                }
-                            } icon: {
-                                Image(systemName: phase.symbol)
-                            }
-                        }
+                .buttonStyle(.glass)
+                Spacer()
+                Button {
+                    Task { await maker.make(dish: dish, stepMinutes: stepMinutes, pickedGenre: pickedGenre,
+                                            savedGenres: genres) }
+                } label: {
+                    HStack {
+                        Label(maker.mix.isEmpty ? "Make a mix" : "New mix", systemImage: "shuffle")
+                        if maker.isWorking { ProgressView() }
                     }
-                    .accessibilityHint("Opens \(selectedPlatform.rawValue)")
                 }
+                .buttonStyle(.glass)
+                .disabled(maker.isWorking)
             }
-            if genres.isEmpty {
-                Text("Pick your favourite genres in Settings for better suggestions.")
-                    .font(.footnote)
+            if let message = maker.message ?? playMessage {
+                Text(message).font(.footnote).foregroundStyle(Color.paintWarn)
+            }
+            if !maker.mix.isEmpty {
+                HStack {
+                    Text(maker.totalText).font(.subheadline).foregroundStyle(.secondary)
+                    Spacer()
+                    if selectedPlatform == .appleMusic {
+                        Button("Play in Music", systemImage: "play.fill") {
+                            Task { playMessage = await AppleMusicPlayer.play(maker.mix.map(\.song)) }
+                        }
+                        .buttonStyle(.glassProminent)
+                        .foregroundStyle(Mode.cook.onAccent)
+                    }
+                }
+                ForEach(maker.phases) { phase in
+                    let songs = maker.mix.filter { $0.phase == phase.name }
+                    if !songs.isEmpty {
+                        Label("\(phase.name) · \(phase.mood.rawValue)", systemImage: phase.symbol)
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.top, 4)
+                        ForEach(songs) { item in songRow(item) }
+                    }
+                }
+                Text("Songs from Apple's music search. Tap a song to open it in \(selectedPlatform.rawValue).")
+                    .font(.caption)
                     .foregroundStyle(.secondary)
             }
         }
@@ -709,20 +734,33 @@ struct MusicSection: View {
         .glassEffect(in: .rect(cornerRadius: 24))
     }
 
-    private func suggest() async {
-        guard ChefAI.unavailableReason == nil else {
-            phases = PlaylistPhase.fallback(genres: genres)
-            return
+    private func songRow(_ item: MixSong) -> some View {
+        HStack {
+            Button {
+                if let url = link(for: item.song) { openURL(url) }
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.song.title).lineLimit(1).foregroundStyle(Color.primary)
+                    Text("\(item.song.artist) · \(MixRules.durationText(seconds: item.song.seconds))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens in \(selectedPlatform.rawValue)")
+            Button("Swap", systemImage: "arrow.triangle.2.circlepath") { withAnimation { maker.swap(item) } }
+                .labelStyle(.iconOnly)
+                .accessibilityLabel("Swap \(item.song.title)")
         }
-        isLoading = true
-        defer { isLoading = false }
-        do {
-            let idea = try await ChefAI.playlist(for: dish, genres: genres.isEmpty ? "any" : genres)
-            phases = PlaylistPhase.phases(from: idea)
-        } catch {
-            print("ChefAI.playlist failed:", error)
-            phases = PlaylistPhase.fallback(genres: genres)
-        }
+    }
+
+    /// Apple Music opens the exact song; Spotify and YouTube Music search for it.
+    private func link(for song: Song) -> URL? {
+        if selectedPlatform == .appleMusic, let store = song.storeURL, let url = URL(string: store) { return url }
+        return selectedPlatform.searchURL(for: "\(song.title) \(song.artist)")
     }
 }
 

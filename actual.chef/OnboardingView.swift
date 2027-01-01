@@ -125,6 +125,7 @@ struct MusicVoiceSections: View {
 
     var body: some View {
         GenrePicker(genres: $genres)
+        MusicPlayTest()
         Section("Chef's voice") {
             Picker("Voice", selection: $voice) {
                 Text("Female").tag("female")
@@ -132,6 +133,47 @@ struct MusicVoiceSections: View {
             }
             .pickerStyle(.segmented)
             Button("Hear it") { Speaker.shared.say("Hi chef, shall we cook?", voice: voice) }
+        }
+    }
+}
+
+/// Plays 3 real songs in the Music app to check that playing works on this iPhone.
+struct MusicPlayTest: View {
+    @State private var result: String?
+    @State private var isWorking = false
+
+    var body: some View {
+        Section {
+            Button {
+                Task { await run() }
+            } label: {
+                HStack {
+                    Label("Play 3 songs in Music", systemImage: "play.circle")
+                    if isWorking { Spacer(); ProgressView() }
+                }
+            }
+            .disabled(isWorking)
+            if let result { Text(result).font(.footnote).foregroundStyle(.secondary) }
+        } header: {
+            Text("Apple Music test")
+        } footer: {
+            Text("Finds 3 songs with Apple's music search and plays them in the Music app. Only the artist name is sent.")
+        }
+    }
+
+    private func run() async {
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            let songs = try await ITunesSearch.songs(by: "Norah Jones").filter { !$0.explicit }.prefix(3)
+            guard !songs.isEmpty else { result = "No songs found."; return }
+            if let problem = await AppleMusicPlayer.play(Array(songs)) {
+                result = problem
+            } else {
+                result = "Playing: " + songs.map(\.title).joined(separator: ", ")
+            }
+        } catch {
+            result = "Couldn't reach Apple's music search. Check your internet."
         }
     }
 }
