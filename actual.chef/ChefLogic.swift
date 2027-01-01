@@ -94,7 +94,7 @@ let genreGroups = [
     GenreGroup(name: "Rock", genres: ["Rock", "Classic rock", "Punk", "Metal"]),
     GenreGroup(name: "Soul & funk", genres: ["Soul", "Neo-soul", "R&B", "Funk", "Disco", "Gospel"]),
     GenreGroup(name: "Hip-hop", genres: ["Hip-hop", "Old-school hip-hop", "German rap", "Lo-fi beats"]),
-    GenreGroup(name: "Jazz & blues", genres: ["Jazz", "Swing", "Jazz piano", "Bossa nova", "Blues"]),
+    GenreGroup(name: "Jazz & blues", genres: ["Jazz", "Swing", "Jazz piano", "Bossa nova", "Asian jazz", "Blues"]),
     GenreGroup(name: "Latin", genres: ["Latin", "Salsa", "Cuban son", "Cumbia", "Bachata", "Reggaeton", "Tango",
                                        "Andean folk"]),
     GenreGroup(name: "Electronic", genres: ["Electronic", "House", "Deep house", "Techno", "Synthwave", "Ambient",
@@ -488,7 +488,8 @@ enum ShoppingSuggestions {
 
 enum GroceryInput {
     private static let units = ["g", "kg", "ml", "l", "pack", "packs", "can", "cans", "bottle", "bottles",
-                                "stk", "stück", "dose", "dosen", "packung", "flasche", "bund", "bunch"]
+                                "stk", "stück", "dose", "dosen", "packung", "flasche", "bund", "bunch",
+                                "oz", "lb", "lbs", "qt", "cup", "cups"]
 
     /// Splits what someone typed into a name and an amount: "2 milk" → ("Milk", "2×"),
     /// "500 g mince" → ("Mince", "500 g"), "eggs x6" → ("Eggs", "6×"), "basil" → ("Basil", "").

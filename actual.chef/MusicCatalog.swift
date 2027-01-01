@@ -79,6 +79,9 @@ enum MusicCatalog {
                   l("Louis Prima"), c("Django Reinhardt"), c("Ella Fitzgerald")],
         "Jazz piano": [c("Bill Evans"), l("Oscar Peterson"), c("Thelonious Monk"), c("Keith Jarrett"),
                        c("Brad Mehldau"), c("Ahmad Jamal"), l("Erroll Garner"), l("Herbie Hancock")],
+        // Jazz from East and Southeast Asia, for Thai, Vietnamese and Japanese dishes.
+        "Asian jazz": [c("Nguyên Lê"), c("Sadao Watanabe"), l("Hiromi"), c("Toshiko Akiyoshi"), c("Ryo Fukui"),
+                       c("Ryuichi Sakamoto"), l("Casiopea"), l("Khruangbin")],
         "Bossa nova": [c("João Gilberto"), c("Antônio Carlos Jobim"), c("Astrud Gilberto"), c("Stan Getz"),
                        l("Sérgio Mendes"), c("Elis Regina"), l("Jorge Ben Jor"), c("Bebel Gilberto")],
         "Blues": [l("B.B. King"), l("Muddy Waters"), l("John Lee Hooker"), c("Etta James"), l("Howlin' Wolf"),

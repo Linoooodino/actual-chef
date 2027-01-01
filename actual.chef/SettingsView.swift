@@ -14,6 +14,7 @@ struct SettingsView: View {
     @Query(sort: \Gadget.name) private var gadgets: [Gadget]
     @AppStorage("chefName") private var name = ""
     @AppStorage("kitchenName") private var kitchenName = "Kitchen 1"
+    @AppStorage("units") private var units = UnitSystem.localDefault.rawValue
     @AppStorage("level") private var level = "Home cook"
     @AppStorage("coaching") private var coaching = "Hints"
     @State private var addedSamples = false
@@ -29,6 +30,11 @@ struct SettingsView: View {
                 }
                 Section("Kitchen") {
                     TextField("Kitchen name", text: $kitchenName, prompt: Text("Kitchen name").foregroundStyle(Color.inkSecondary))
+                    Picker("Units", selection: $units) {
+                        ForEach(UnitSystem.allCases) { system in
+                            Text("\(system.title) (\(system.examples))").tag(system.rawValue)
+                        }
+                    }
                     Picker("Coaching", selection: $coaching) {
                         ForEach(coachingStyles, id: \.self) { Text($0) }
                     }

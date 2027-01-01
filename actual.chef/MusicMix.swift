@@ -324,7 +324,12 @@ final class MixMaker {
         seed = UInt64.random(in: 0...UInt64.max)
 
         var brief = MusicBrief(genres: [pickedGenre ?? ""])
-        if pickedGenre == nil {
+        // Chef chooses: first music that fits the dish (ragù → Italian classics), otherwise your genres.
+        var dishGenre: String? = pickedGenre == nil ? DishMusic.genre(for: dish) : nil
+        if pickedGenre == nil, dishGenre == nil { dishGenre = await ChefAI.dishGenre(for: dish) }
+        if let dishGenre {
+            brief = MusicBrief(genres: [dishGenre])
+        } else if pickedGenre == nil {
             let mine = savedGenres.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }
             brief.genres = mine.isEmpty ? ["Jazz"] : mine
             if ChefAI.unavailableReason == nil,

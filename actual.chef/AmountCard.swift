@@ -62,6 +62,7 @@ extension View {
 
 /// The tile, big and in the middle, with the amounts people usually buy, your own amount, or none.
 struct AmountCard: View {
+    @AppStorage("units") private var units = UnitSystem.localDefault.rawValue
     let name: String
     var mode: Mode = .shop
     /// The amount picked ("" for "Just add it"), or nil when cancelled.
@@ -97,9 +98,11 @@ struct AmountCard: View {
 
                 FlowLayout(spacing: 8) {
                     ForEach(CommonAmounts.options(for: name), id: \.self) { amount in
-                        Button(amount) { onDone(amount) }
+                        // Shown in your units, saved as the usual metric amount.
+                        let shown = AmountText.display(amount, in: UnitSystem(rawValue: units) ?? .metric)
+                        Button(shown) { onDone(amount) }
                             .buttonStyle(.glass)
-                            .accessibilityLabel("\(amount) \(name)")
+                            .accessibilityLabel("\(shown) \(name)")
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

@@ -1372,3 +1372,77 @@ struct HumanVoiceTests {
         #expect(standard < premium)
     }
 }
+
+@MainActor struct ListenLanguageTests {
+    @Test func automaticPicksYourFirstKnownLanguage() {
+        #expect(ListenLanguage.resolve(choice: "", preferred: ["de-DE", "en-GB"]) == "de-DE")
+        #expect(ListenLanguage.resolve(choice: "", preferred: ["fr-FR", "en-GB"]) == "en-GB")
+        #expect(ListenLanguage.resolve(choice: "", preferred: ["fr-FR"]) == "en-US")
+    }
+
+    @Test func chosenLanguageKeepsYourRegion() {
+        #expect(ListenLanguage.resolve(choice: "en", preferred: ["de-DE", "en-GB"]) == "en-GB")
+        #expect(ListenLanguage.resolve(choice: "de", preferred: ["en-US"]) == "de-DE")
+        #expect(ListenLanguage.resolve(choice: "de", preferred: ["de-AT"]) == "de-AT")
+    }
+
+    @Test func germanRepliesGetAGermanVoice() {
+        #expect(Speaker.detectLanguage("Die Nudeln kochen etwa zehn Minuten in gesalzenem Wasser.") == "de")
+        #expect(Speaker.detectLanguage("Cook the pasta for about ten minutes in salted water.") == "en")
+    }
+}
+
+struct UnitTests {
+    @Test func metricStaysAsSaved() {
+        #expect(AmountText.display("500 g", in: .metric) == "500 g")
+    }
+
+    @Test func imperialConvertsWeightsAndVolumes() {
+        #expect(AmountText.display("500 g", in: .imperial) == "1.1 lb")
+        #expect(AmountText.display("100 g", in: .imperial) == "3.5 oz")
+        #expect(AmountText.display("250 g", in: .imperial) == "8.8 oz")
+        #expect(AmountText.display("1 kg", in: .imperial) == "2.2 lb")
+        #expect(AmountText.display("2,5 kg", in: .imperial) == "5.5 lb")
+        #expect(AmountText.display("200 ml", in: .imperial) == "6.8 fl oz")
+        #expect(AmountText.display("1 l", in: .imperial) == "1.1 qt")
+    }
+
+    @Test func piecesAndPacksStay() {
+        #expect(AmountText.display("2×", in: .imperial) == "2×")
+        #expect(AmountText.display("6 × 1,5 l", in: .imperial) == "6 × 1.6 qt")
+        #expect(AmountText.display("", in: .imperial) == "")
+    }
+
+    @Test func typedImperialAmountsAreUnderstood() {
+        #expect(GroceryInput.parse("2 lb potatoes").amount == "2 lb")
+        #expect(GroceryInput.parse("8 oz cheese").name == "Cheese")
+    }
+}
+
+struct DishMusicTests {
+    @Test func dishesGetMusicFromWhereTheyComeFrom() {
+        #expect(DishMusic.genre(for: "Pad Kra Pao with a fried egg") == "Asian jazz")
+        #expect(DishMusic.genre(for: "Ragù alla bolognese") == "Italian classics")
+        #expect(DishMusic.genre(for: "A slow beef stew") == "Classical")
+        #expect(DishMusic.genre(for: "Chicken tikka masala") == "Bollywood")
+        #expect(DishMusic.genre(for: "Something nice") == nil)
+    }
+
+    @Test func everyDishGenreHasArtists() {
+        for rule in DishMusic.rules {
+            #expect(!MusicCatalog.artists(for: rule.genre).isEmpty, "\(rule.genre)")
+        }
+    }
+
+    @Test func aiGenreMustBeOneChefKnows() {
+        #expect(DishMusic.known(" italian classics. ") == "Italian classics")
+        #expect(DishMusic.known("Vietnamese lounge") == nil)
+    }
+
+    @Test func sousChefSaysWhereTheMusicIs() {
+        let english = SousChefLine.music(genre: "Classical", dish: "Stew", language: "en-GB")
+        let german = SousChefLine.music(genre: "Classical", dish: "Eintopf", language: "de-DE")
+        #expect(english.contains("top right"))
+        #expect(german.contains("oben rechts"))
+    }
+}

@@ -20,6 +20,8 @@ final class VoiceListener {
     private(set) var level: Double = 0
     private(set) var isPreparing = false
     var errorMessage: String?
+    /// The language Chef is listening in right now, e.g. "de-DE". Replies and the voice follow it.
+    private(set) var languageCode = "en-US"
 
     var transcript: String {
         [finalText, liveText].filter { !$0.isEmpty }.joined(separator: " ")
@@ -30,11 +32,8 @@ final class VoiceListener {
     private var resultsTask: Task<Void, Never>?
     private var meterTask: Task<Void, Never>?
 
-    func toggle() async {
-        if isListening { await stop() } else { await start() }
-    }
-
-    func start() async {
+    /// Starts listening in the language you chose ("" = automatic, "en" or "de").
+    func start(language choice: String = "") async {
         guard !isListening, !isPreparing else { return }
         errorMessage = nil
         isPreparing = true
@@ -44,10 +43,12 @@ final class VoiceListener {
             errorMessage = "Chef needs the microphone to listen. You can allow it in Settings."
             return
         }
-        guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale.current) else {
-            errorMessage = "Voice isn't available in your language yet. You can type instead."
+        let wanted = Locale(identifier: ListenLanguage.resolve(choice: choice, preferred: Locale.preferredLanguages))
+        guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: wanted) else {
+            errorMessage = "Chef can't listen in \(ListenLanguage.name(of: wanted.identifier)) on this iPhone yet. You can type instead."
             return
         }
+        languageCode = locale.identifier(.bcp47)
         let transcriber = SpeechTranscriber(locale: locale, preset: .progressiveTranscription)
 
         do {
@@ -79,6 +80,7 @@ final class VoiceListener {
             self.analyzer = analyzer
             self.capture = capture
             isListening = true
+            ChefAudio.micIsOn = true
             startMetering(provider.captureSession)
         } catch {
             print("VoiceListener failed:", error)
@@ -90,6 +92,7 @@ final class VoiceListener {
     func stop() async {
         guard isListening else { return }
         isListening = false
+        ChefAudio.micIsOn = false
         meterTask?.cancel()
         meterTask = nil
         level = 0
@@ -140,6 +143,38 @@ final class VoiceListener {
     }
 }
 
+/// Which language Chef listens in. Kept apart so it can be tested.
+enum ListenLanguage {
+    /// The languages you can pick. "" means automatic: the first of your iPhone's languages that Chef knows.
+    static let choices: [(id: String, name: String)] = [("", "Automatic"), ("en", "English"), ("de", "Deutsch")]
+
+    /// A language code like "de-DE" or "en-GB" for the speech recogniser.
+    static func resolve(choice: String, preferred: [String]) -> String {
+        let known = ["en", "de"]
+        if known.contains(choice) {
+            // Keep your region if one of your iPhone languages matches ("en-GB" stays British).
+            return preferred.first { code(of: $0) == choice } ?? (choice == "de" ? "de-DE" : "en-US")
+        }
+        return preferred.first { known.contains(code(of: $0)) } ?? "en-US"
+    }
+
+    /// "de-DE" → "de".
+    static func code(of identifier: String) -> String {
+        String(identifier.prefix { $0 != "-" && $0 != "_" }).lowercased()
+    }
+
+    static func name(of identifier: String) -> String {
+        code(of: identifier) == "de" ? "Deutsch" : "English"
+    }
+}
+
+/// Shared audio state between listening and speaking.
+enum ChefAudio {
+    /// True while the microphone is on. Chef's voice then plays through the microphone setup instead of
+    /// switching the iPhone to playback only.
+    static var micIsOn = false
+}
+
 /// Starting and stopping a capture session blocks, so it runs off the main thread.
 private actor CaptureBox {
     private let session: AVCaptureSession
@@ -161,6 +196,13 @@ enum VoiceLevel {
 enum ChefReply {
     static let didntCatch = "I didn't catch that. Tap the mic and try again."
     static let thinking = "Got it. Let me put a plan together."
+
+    /// Without Apple Intelligence the Sous chef can't answer, but keeps every word.
+    static func kept(language: String) -> String {
+        ListenLanguage.code(of: language) == "de"
+            ? "Hab ich. Erzähl weiter, oder tipp auf Make a plan."
+            : "Got it. Keep talking, or tap Make a plan."
+    }
 
     static func planReady(title: String, steps: Int) -> String {
         let dish = title.trimmingCharacters(in: .whitespaces)

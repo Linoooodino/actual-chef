@@ -23,6 +23,8 @@ struct JournalView: View {
             }
         }
         .navigationTitle("Journal")
+        // Small title: a large title jumped under the pinned picker when the tab came back.
+        .navigationBarTitleDisplayMode(.inline)
         .safeAreaBar(edge: .top) {
             Picker("Page", selection: $page) {
                 ForEach(Page.allCases, id: \.self) { Text($0.rawValue) }

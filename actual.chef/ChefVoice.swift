@@ -8,6 +8,7 @@
 
 import SwiftUI
 import AVFoundation
+import NaturalLanguage
 
 /// Plain rules for choosing and pacing voices, kept apart so they can be tested.
 enum VoiceRules {
@@ -74,9 +75,12 @@ enum VoiceRules {
     private var chosenID: String { UserDefaults.standard.string(forKey: "voiceID") ?? "" }
 
     /// All natural-sounding English voices on this iPhone, best first.
-    static func englishVoices() -> [AVSpeechSynthesisVoice] {
+    static func englishVoices() -> [AVSpeechSynthesisVoice] { voices(language: "en") }
+
+    /// Natural-sounding voices for a language code like "en" or "de", best first.
+    static func voices(language: String) -> [AVSpeechSynthesisVoice] {
         AVSpeechSynthesisVoice.speechVoices()
-            .filter { $0.language.hasPrefix("en") }
+            .filter { $0.language.hasPrefix(language) }
             .filter { !VoiceRules.isRobotic(identifier: $0.identifier, isNovelty: $0.voiceTraits.contains(.isNoveltyVoice)) }
             .sorted { rank($0) != rank($1) ? rank($0) > rank($1) : $0.name < $1.name }
     }
@@ -115,10 +119,11 @@ enum VoiceRules {
     private var voiceCache: [String: AVSpeechSynthesisVoice?] = [:]
 
     /// The best-sounding English voice of that gender on this iPhone, in your English (UK, US…) if it's as good.
-    private static func bestVoice(male: Bool) -> AVSpeechSynthesisVoice? {
+    private static func bestVoice(male: Bool, language: String = "en") -> AVSpeechSynthesisVoice? {
         let gender: AVSpeechSynthesisVoiceGender = male ? .male : .female
-        let voices = englishVoices().filter { $0.gender == gender && !$0.voiceTraits.contains(.isPersonalVoice) }
-        guard let best = voices.first else { return nil }
+        let all = voices(language: language).filter { !$0.voiceTraits.contains(.isPersonalVoice) }
+        let voices = all.filter { $0.gender == gender }
+        guard let best = voices.first ?? all.first else { return nil }
         let local = voices.first { $0.language == AVSpeechSynthesisVoice.currentLanguageCode() }
         if let local, rank(local) == rank(best) { return local }
         return best
@@ -128,8 +133,27 @@ enum VoiceRules {
 
     private var lastUtterance: AVSpeechUtterance?
 
-    func say(_ text: String, voice: String) {
-        speak(text, with: currentVoice(gender: voice))
+    /// Says `text`. With `language` (e.g. "de-DE") a voice of that language is used when it isn't English,
+    /// so a German answer isn't read out with an English accent.
+    /// Without `language` the text's own language is detected. `interrupt: false` waits for what's
+    /// being said to finish instead of cutting it off.
+    func say(_ text: String, voice: String, language: String = "", interrupt: Bool = true) {
+        let code = language.isEmpty ? Self.detectLanguage(text) : ListenLanguage.code(of: language)
+        if !code.isEmpty, code != "en" {
+            let key = "\(code)-\(voice)"
+            if voiceCache[key] == nil { voiceCache[key] = Self.bestVoice(male: voice == "male", language: code) }
+            speak(text, with: voiceCache[key] ?? nil, interrupt: interrupt)
+        } else {
+            speak(text, with: currentVoice(gender: voice), interrupt: interrupt)
+        }
+    }
+
+    /// "de", "en"… when the text is clearly in one language, otherwise "" (English voice).
+    static func detectLanguage(_ text: String) -> String {
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(text)
+        guard let best = recognizer.languageHypotheses(withMaximum: 1).first, best.value > 0.7 else { return "" }
+        return best.key.rawValue
     }
 
     /// Plays a short sample, used by the voice picker.
@@ -137,11 +161,11 @@ enum VoiceRules {
         speak("Hi chef. Shall we cook something nice tonight?", with: voice)
     }
 
-    private func speak(_ text: String, with voice: AVSpeechSynthesisVoice?) {
+    private func speak(_ text: String, with voice: AVSpeechSynthesisVoice?, interrupt: Bool = true) {
         // Don't talk inside Xcode previews.
         guard ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] != "1" else { return }
         startAudio()
-        synthesizer.stopSpeaking(at: .immediate)
+        if interrupt { synthesizer.stopSpeaking(at: .immediate) }
         let rank = voice.map(Self.rank) ?? 1
         // One sentence at a time with a short breath in between sounds far less like a machine.
         for sentence in VoiceRules.sentences(text) {
@@ -158,8 +182,9 @@ enum VoiceRules {
     /// Your music gets quieter while Chef talks, then comes back.
     private func startAudio() {
         let session = AVAudioSession.sharedInstance()
-        // While hands-free is listening, the microphone setup already plays sound: leave it alone.
-        guard session.category != .playAndRecord else { return }
+        // While the mic is on, its setup already plays sound: leave it alone. Once the mic is off,
+        // switch back to playback, otherwise Chef would speak quietly through the earpiece.
+        guard !ChefAudio.micIsOn else { return }
         try? session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
         try? session.setActive(true)
     }
@@ -210,7 +235,7 @@ struct VoicePickerView: View {
                 Text("Premium voices sound the most human. Download them for free in the iPhone's Settings › Accessibility › Spoken Content › Voices › English, for example Zoe or Evan (Premium). They appear here straight away.")
             }
         }
-        .navigationTitle("Chef's voice")
+        .navigationTitle("Sous chef's voice")
         .task { await load() }
         .onDisappear { Speaker.shared.stop() }
     }

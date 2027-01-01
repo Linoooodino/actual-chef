@@ -48,7 +48,7 @@ struct ShoppingList: View {
         ShoppingSuggestions.make(plans: plans, pantry: pantry, onList: toBuy.map(\.name))
     }
     private var trimmedSearch: String { search.trimmingCharacters(in: .whitespaces) }
-    private var listText: String { ShoppingListText.make(toBuy.map { ($0.name, $0.amount) }) }
+    private var listText: String { ShoppingListText.make(toBuy.map { ($0.name, AmountText.display($0.amount, in: .current)) }) }
 
     var body: some View {
         ScrollView {
@@ -538,6 +538,7 @@ struct ShoppingModeView: View {
 
 /// One square tile with a big emoji and the name.
 struct ShopTile: View {
+    @AppStorage("units") private var units = UnitSystem.localDefault.rawValue
     enum Style { case toBuy, recent, catalog, add }
     let name: String
     var amount = ""
@@ -561,7 +562,7 @@ struct ShopTile: View {
                     .minimumScaleFactor(0.8)
                 if !amount.isEmpty {
                     // How much to buy, as a small badge.
-                    Text(amount)
+                    Text(AmountText.display(amount, in: UnitSystem(rawValue: units) ?? .metric))
                         .font((large ? Font.subheadline : .caption).weight(.bold).monospacedDigit())
                         .padding(.horizontal, 8)
                         .padding(.vertical, 2)

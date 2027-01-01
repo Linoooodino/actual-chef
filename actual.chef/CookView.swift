@@ -30,7 +30,20 @@ struct CookView: View {
     @State private var reply: String?
     @AppStorage("voice") private var voice = "female"
     @AppStorage("coaching") private var coaching = "Hints"
+    /// "" automatic, "en" or "de": the language the Sous chef listens in.
+    @AppStorage("listenLanguage") private var listenLanguage = ""
     @FocusState private var notesFocused: Bool
+    @Query private var gadgets: [Gadget]
+    @Query(sort: \ProjectPlan.date) private var plans: [ProjectPlan]
+    /// The Sous chef's conversation, so follow-up questions make sense.
+    @State private var sousChef = SousChef()
+    /// True while the Sous chef thinks about what you said.
+    @State private var isThinking = false
+    /// The music for this dish. Lives here so the music button (top right) and the plan share it.
+    @State private var maker = MixMaker()
+    @State private var showsMusic = false
+    /// A planned dish whose saved playlist is open.
+    @State private var playlistPlan: ProjectPlan?
 
     private var aiReason: String? { ChefAI.unavailableReason }
     private var hasNotes: Bool { !notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -49,10 +62,10 @@ struct CookView: View {
                 header
 
                 MicOrb(isListening: listener.isListening, isPreparing: listener.isPreparing,
-                       isThinking: isPlanning, level: listener.level) {
+                       isThinking: isPlanning || isThinking, level: listener.level) {
                     Task { await toggleListening() }
                 }
-                .disabled(isPlanning)
+                .disabled(isPlanning || isThinking)
 
                 if let reply {
                     ChefReplyBubble(text: reply)
@@ -70,9 +83,12 @@ struct CookView: View {
                 if listener.isListening || hasNotes || isTyping {
                     notesCard
                 } else {
-                    Button("Type instead", systemImage: "keyboard") {
-                        isTyping = true
-                        notesFocused = true
+                    HStack {
+                        Button("Type instead", systemImage: "keyboard") {
+                            isTyping = true
+                            notesFocused = true
+                        }
+                        languageMenu
                     }
                     .buttonStyle(.glass)
                 }
@@ -82,8 +98,9 @@ struct CookView: View {
                 if !steps.isEmpty {
                     planCard
                     missingCard
-                    MusicSection(dish: title, stepMinutes: steps.map(\.minutes).reduce(0, +))
                 }
+
+                todaySection
             }
             .frame(maxWidth: .infinity)     // full width even when there's little to show
             .padding()
@@ -99,6 +116,31 @@ struct CookView: View {
         .animation(.snappy, value: reply)
         .navigationTitle("Cook")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            // The music for this dish, always in the same place.
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Music", systemImage: maker.mix.isEmpty ? "music.note" : "music.note.list") { showsMusic = true }
+                    .accessibilityHint(maker.mix.isEmpty ? "Make a playlist for your dish" : "Your playlist is ready")
+            }
+        }
+        .sheet(isPresented: $showsMusic) {
+            NavigationStack {
+                ScrollView {
+                    MusicSection(maker: maker, dish: title.isEmpty ? notes : title,
+                                 stepMinutes: steps.map(\.minutes).reduce(0, +))
+                        .padding()
+                }
+                .navigationTitle("Music")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done", role: .close) { showsMusic = false }
+                    }
+                }
+            }
+            .presentationDetents([.medium, .large])
+        }
+        .sheet(item: $playlistPlan) { SavedPlaylistView(plan: $0) }
         .safeAreaBar(edge: .bottom) {
             if !steps.isEmpty {
                 Button("Start cooking", systemImage: "flame") { isCooking = true }
@@ -114,7 +156,8 @@ struct CookView: View {
                 notes = ""; steps = []; title = ""; isTyping = false
             }
         }
-        .onDisappear { Task { await listener.stop() } }
+        // Leaving the tab pauses listening; what you said so far stays.
+        .onDisappear { Task { await pauseAndKeep() } }
     }
 
     // MARK: Parts
@@ -124,8 +167,9 @@ struct CookView: View {
             Text(firstName.isEmpty ? "What are we cooking, Chef?" : "What are we cooking, Chef \(firstName)?")
                 .font(.largeTitle.bold())
                 .fontDesign(.rounded)
-            Text(isPlanning ? "Thinking…"
-                 : listener.isListening ? "Tell me the dish and how you'd make it. Tap again when you're done."
+            Text(isPlanning || isThinking ? "Thinking…"
+                 : listener.isListening ? "Ask me anything, or tell me the dish and how you'd make it. Tap to pause."
+                 : hasNotes ? "Tap the mic to keep talking."
                  : "Tap the mic and talk me through it.")
                 .foregroundStyle(.secondary)
                 .contentTransition(.opacity)
@@ -158,12 +202,19 @@ struct CookView: View {
                     notes = ""; steps = []; title = ""; errorMessage = nil; ingredients = []; addedCount = nil
                     listener.reset()
                     isTyping = false
+                    reply = nil
+                    sousChef.reset()
+                    maker.mix = []
                 }
                 .labelStyle(.iconOnly)
                 .disabled(listener.isListening || isPlanning)
                 Spacer()
                 Button {
-                    Task { await makePlan() }
+                    Task {
+                        await makePlan(language: listener.languageCode)
+                        // A real plan gets music that fits the dish.
+                        if steps.count >= 3, maker.mix.isEmpty { await makeDishMix(language: listener.languageCode) }
+                    }
                 } label: {
                     HStack {
                         if isPlanning { ProgressView() } else { Image(systemName: "sparkles") }
@@ -172,7 +223,7 @@ struct CookView: View {
                 }
                 .buttonStyle(.glassProminent)
                 .foregroundStyle(Mode.cook.onAccent)
-                .disabled(!hasNotes || isPlanning || listener.isListening)
+                .disabled(!hasNotes || isPlanning || isThinking || listener.isListening)
             }
         }
         .padding()
@@ -197,6 +248,51 @@ struct CookView: View {
             .scrollClipDisabled()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The language the Sous chef listens in: automatic, English or Deutsch.
+    private var languageMenu: some View {
+        Menu {
+            Picker("Sous chef listens in", selection: $listenLanguage) {
+                ForEach(ListenLanguage.choices, id: \.id) { Text($0.name).tag($0.id) }
+            }
+        } label: {
+            Label(listenLanguage.isEmpty ? "Auto" : ListenLanguage.name(of: listenLanguage), systemImage: "globe")
+        }
+        .accessibilityLabel("Language")
+        .accessibilityValue(listenLanguage.isEmpty ? "Automatic" : ListenLanguage.name(of: listenLanguage))
+    }
+
+    private var todaysPlans: [ProjectPlan] { plans.filter { Calendar.current.isDateInToday($0.date) } }
+
+    /// Scroll down: the dishes planned for today, each with the playlist you already made.
+    @ViewBuilder private var todaySection: some View {
+        if !todaysPlans.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                Label("Planned for today", systemImage: "calendar")
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(todaysPlans) { plan in
+                    TodayPlanCard(plan: plan, onCook: { load(plan) }, onPlaylist: { playlistPlan = plan })
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 12)
+        }
+    }
+
+    /// Puts a planned dish into Cook, so you can start cooking it (and ask the Sous chef about it).
+    private func load(_ plan: ProjectPlan) {
+        withAnimation(.snappy) {
+            title = plan.title
+            notes = plan.title
+            steps = plan.steps
+            ingredients = RecipeIngredients.mentioned(in: ([plan.title] + plan.steps.map(\.text)).joined(separator: " "))
+            addedCount = nil
+            reply = nil
+        }
+        // Nothing planned step by step yet: let the Sous chef write the steps.
+        if plan.steps.isEmpty { Task { await makePlan(language: listener.languageCode) } }
     }
 
     private var planCard: some View {
@@ -257,30 +353,79 @@ struct CookView: View {
     private func toggleListening() async {
         notesFocused = false
         if listener.isListening {
+            // Pausing: the words move into the notes, then the Sous chef reacts.
             await listener.stop()
-            let said = listener.transcript
+            let said = listener.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
             listener.reset()
             guard !said.isEmpty else {
-                answer(ChefReply.didntCatch)
+                if !hasNotes { answer(ChefReply.didntCatch) }
                 return
             }
-            notes = hasNotes ? notes + " " + said : said
-            reply = ChefReply.thinking
-            // Talking is the main way in, so plan straight away.
-            await makePlan()
-            if !steps.isEmpty { answer(ChefReply.planReady(title: title, steps: steps.count)) }
+            await talk(said)
         } else {
             errorMessage = nil
             reply = nil
             Speaker.shared.stop()           // don't talk over you
-            await listener.start()
+            await listener.start(language: listenLanguage)
         }
     }
 
-    /// Shows Chef's answer and says it out loud, unless coaching is set to "Quiet".
-    private func answer(_ text: String) {
-        reply = text
-        if coaching != "Quiet" { Speaker.shared.say(text, voice: voice) }
+    /// Stops listening without asking the Sous chef, and keeps every word (e.g. when leaving the tab).
+    private func pauseAndKeep() async {
+        guard listener.isListening else { return }
+        await listener.stop()
+        let said = listener.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        listener.reset()
+        if !said.isEmpty { keep(said) }
+    }
+
+    /// Adds what was said to the notes, so pausing and coming back never loses anything.
+    private func keep(_ said: String) {
+        notes = hasNotes ? notes.trimmingCharacters(in: .whitespacesAndNewlines) + " " + said : said
+    }
+
+    /// The Sous chef answers a question, or reacts to the plan. Once the plan is thought through,
+    /// it makes the steps and picks music that fits the dish.
+    private func talk(_ said: String) async {
+        let language = listener.languageCode
+        isThinking = true
+        let turn = await sousChef.respond(to: said, chefName: firstName, level: level,
+                                          pantry: pantry.map(\.name), gadgets: gadgets.map(\.name),
+                                          language: language)
+        isThinking = false
+        guard let turn else {
+            // Without Apple Intelligence the words are kept and the Chef makes the plan with the button.
+            keep(said)
+            answer(ChefReply.kept(language: language), language: language)
+            return
+        }
+        // Questions don't belong in the plan; everything else does.
+        if turn.kind != "question" { keep(said) }
+        if turn.kind == "plan", turn.planIsThoughtOut {
+            await makePlan(language: language)
+            answer(turn.reply, language: language)
+            await makeDishMix(dish: turn.dish, language: language)
+        } else {
+            answer(turn.reply, language: language)
+        }
+    }
+
+    /// Music that fits the dish (ragù → Italian classics), then the Sous chef says where to find it.
+    private func makeDishMix(dish: String = "", language: String) async {
+        let name = dish.isEmpty ? title : dish
+        // The notes help too: "a slow stew" says more than the title.
+        await maker.make(dish: [name, notes].filter { !$0.isEmpty }.joined(separator: ". "),
+                         stepMinutes: steps.map(\.minutes).reduce(0, +), pickedGenre: nil,
+                         savedGenres: UserDefaults.standard.string(forKey: "genres") ?? "")
+        guard !maker.mix.isEmpty, let genre = maker.brief.genres.first else { return }
+        answer(SousChefLine.music(genre: genre, dish: name, language: language), language: language, adding: true)
+    }
+
+    /// Shows the Sous chef's answer and says it out loud, unless coaching is set to "Quiet".
+    /// With `adding`, it's said after the current sentence instead of replacing it.
+    private func answer(_ text: String, language: String = "", adding: Bool = false) {
+        reply = adding ? [reply, text].compactMap { $0 }.joined(separator: " ") : text
+        if coaching != "Quiet" { Speaker.shared.say(text, voice: voice, language: language, interrupt: !adding) }
     }
 
     private func use(_ food: String) {
@@ -288,14 +433,14 @@ struct CookView: View {
         notes = hasNotes ? notes.trimmingCharacters(in: .whitespaces) + ", " + food : "Something with " + food
     }
 
-    private func makePlan() async {
+    private func makePlan(language: String = "en") async {
         notesFocused = false
         isPlanning = true
         errorMessage = nil
         defer { isPlanning = false }
         if aiReason == nil {
             do {
-                let draft = try await ChefAI.plan(from: notes, level: level)
+                let draft = try await ChefAI.plan(from: notes, level: level, language: language)
                 withAnimation(.snappy) {
                     title = draft.title
                     steps = CookPlan.steps(from: draft.steps)
@@ -316,6 +461,49 @@ struct CookView: View {
             ingredients = RecipeIngredients.mentioned(in: notes)
             addedCount = nil
         }
+    }
+}
+
+/// One dish planned for today, under the Cook screen: cook it now or open its playlist.
+struct TodayPlanCard: View {
+    let plan: ProjectPlan
+    let onCook: () -> Void
+    let onPlaylist: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(plan.title).font(.title3.bold())
+                Spacer()
+                if !plan.steps.isEmpty {
+                    Text(plan.steps.count == 1 ? "1 step" : "\(plan.steps.count) steps")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            if !plan.cookedWith.isEmpty {
+                Label("With \(plan.cookedWith.joined(separator: ", "))", systemImage: "person.2")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+            HStack {
+                Button("Cook this", systemImage: "flame", action: onCook)
+                    .buttonStyle(.glassProminent)
+                    .foregroundStyle(Mode.cook.onAccent)
+                Spacer()
+                if plan.playlistQueries.isEmpty {
+                    Text("No playlist yet").font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    Button(action: onPlaylist) {
+                        Label(plan.playlistQueries.count == 1 ? "1 song" : "\(plan.playlistQueries.count) songs",
+                              systemImage: "music.note.list")
+                    }
+                    .buttonStyle(.glass)
+                    .accessibilityLabel("Playlist, \(plan.playlistQueries.count) songs on \(plan.platform)")
+                }
+            }
+        }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassEffect(in: .rect(cornerRadius: 24))
     }
 }
 
@@ -580,7 +768,7 @@ struct CookingSessionView: View {
 
     private func toggleHandsFree() async {
         if handsFree { await stopHandsFree(); return }
-        await listener.start()
+        await listener.start(language: UserDefaults.standard.string(forKey: "listenLanguage") ?? "")
         handsFree = listener.isListening
     }
 
@@ -797,13 +985,14 @@ struct CookingSessionView: View {
 
 /// Music suggestions for prepping, cooking and eating, opened in Spotify or Apple Music.
 struct MusicSection: View {
+    /// Shared with the Cook screen, so the Sous chef's mix shows up here.
+    let maker: MixMaker
     let dish: String
     /// Total minutes of the steps; the mix lasts this long plus 30 minutes for eating.
     var stepMinutes: Int = 0
     @AppStorage("genres") private var genres = ""
     @AppStorage("musicPlatform") private var platform = MusicPlatform.spotify.rawValue
     @Environment(\.openURL) private var openURL
-    @State private var maker = MixMaker()
     /// A genre you picked yourself; nil lets Chef choose from your genres.
     @State private var pickedGenre: String?
     @State private var playMessage: String?
@@ -829,7 +1018,7 @@ struct MusicSection: View {
                     Divider()
                     ForEach(myGenres, id: \.self) { genre in Button(genre) { pickedGenre = genre } }
                 } label: {
-                    Label(pickedGenre ?? "Your genres", systemImage: "music.quarternote.3")
+                    Label(pickedGenre ?? maker.brief.genres.first ?? "Your genres", systemImage: "music.quarternote.3")
                 }
                 .buttonStyle(.glass)
                 Spacer()

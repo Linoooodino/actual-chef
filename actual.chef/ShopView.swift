@@ -22,6 +22,8 @@ struct ShopView: View {
             }
         }
         .navigationTitle("Shop")
+        // Small title: a large title jumped under the pinned picker when the tab came back.
+        .navigationBarTitleDisplayMode(.inline)
         .safeAreaBar(edge: .top) {
             Picker("Page", selection: $page) {
                 ForEach(Page.allCases, id: \.self) { Text($0.rawValue) }
@@ -320,6 +322,7 @@ struct PantryList: View {
 
 /// One food you have: emoji, name and use-by date ("~" when it's Chef's guess).
 struct PantryTile: View {
+    @AppStorage("units") private var units = UnitSystem.localDefault.rawValue
     let item: PantryItem
     let action: () -> Void
 
@@ -333,7 +336,7 @@ struct PantryTile: View {
                     .lineLimit(2)
                     .minimumScaleFactor(0.8)
                 if !item.amount.isEmpty {
-                    Text(item.amount)
+                    Text(AmountText.display(item.amount, in: UnitSystem(rawValue: units) ?? .metric))
                         .font(.caption.weight(.bold).monospacedDigit())
                         .padding(.horizontal, 8)
                         .padding(.vertical, 2)

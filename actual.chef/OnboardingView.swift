@@ -125,6 +125,7 @@ struct MusicVoiceSections: View {
     @AppStorage("genres") private var genres = ""
     @AppStorage("voice") private var voice = "female"   // "female" or "male"
     @AppStorage("voiceID") private var voiceID = ""     // a voice you picked yourself; empty = automatic
+    @AppStorage("listenLanguage") private var listenLanguage = ""
 
     var body: some View {
         GenrePicker(genres: $genres, allowsLikeAll: allowsLikeAll)
@@ -142,13 +143,16 @@ struct MusicVoiceSections: View {
                 LabeledContent("Choose a voice", value: voiceID.isEmpty ? "Automatic" : (Speaker.shared.voiceInfo(for: voice)?.name ?? "Automatic"))
             }
             Button("Hear it") { Speaker.shared.say("Hi chef. Shall we cook something nice tonight?", voice: voice) }
+            Picker("Listens in", selection: $listenLanguage) {
+                ForEach(ListenLanguage.choices, id: \.id) { Text($0.name).tag($0.id) }
+            }
         } header: {
-            Text("Chef's voice")
+            Text("Sous chef")
         } footer: {
             if let info = Speaker.shared.voiceInfo(for: voice) {
                 Text(info.canImprove
-                     ? "Chef speaks with \(info.name). For a much more human voice, download a Premium English voice (for example Zoe or Evan) in the iPhone's Settings › Accessibility › Spoken Content › Voices › English, or use your Personal Voice."
-                     : "Chef speaks with \(info.name).")
+                     ? "The Sous chef speaks with \(info.name) and answers in the language you speak. For a much more human voice, download a Premium English voice (for example Zoe or Evan) in the iPhone's Settings › Accessibility › Spoken Content › Voices › English, or use your Personal Voice."
+                     : "The Sous chef speaks with \(info.name) and answers in the language you speak.")
             }
         }
     }

@@ -1,5 +1,17 @@
 # Progress (newest first)
 
+## 2027-01-01 (night) – Sous chef, German listening, units, Cook fixes
+- **Sous chef** (SousChef.swift): one on-device conversation per plan. Tapping the mic again pauses; the Sous chef then answers a question (not added to the notes) or reacts to the plan with tips. When the plan is thought through it writes the steps and makes a mix that fits the dish.
+- **Dish music**: `DishMusic` rules (Pad Kra Pao → Asian jazz, ragù → Italian classics, stew → Classical, curry → Bollywood…), AI picks from the catalog for other dishes. New genre "Asian jazz". The Sous chef says where the playlist is.
+- **Pausing keeps your words**: paused speech and leaving the tab move the words into the notes; tap the mic to keep talking.
+- **German**: the Sous chef listens in Automatic / English / Deutsch (globe chip next to "Type instead", and Settings › Sous chef). Replies and steps come in that language, and the voice follows the text's language (NaturalLanguage detection).
+- After listening, speech switches back to the loudspeaker (`ChefAudio.micIsOn`).
+- **Music button** top right in Cook opens the playlist sheet (MixMaker now lives in CookView).
+- **Planned for today** below the Cook screen: cook a planned dish or open its saved playlist.
+- **Units**: Settings › Kitchen › Units (metric / imperial, default from region). Saved amounts stay as typed and are shown converted (`AmountText`); the AI gets the unit system; "oz", "lb", "qt", "cups" are understood when typed.
+- Shop, Journal and Friends use small titles; the large title jumped under the pinned picker when a tab came back.
+- 166 tests pass.
+
 ## 2027-01-01 – Gold starting screen text
 - With a gold icon (Gold, Kintsugi, Glaze) the quote is bronze (light) / gold beige (dark), the chef's name a lighter bronze / muted gold (`SplashGold` in SplashView.swift). Chrome keeps the normal colours.
 - Kintsugi keeps the gold hat (confirmed by the user).

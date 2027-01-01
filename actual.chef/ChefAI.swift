@@ -63,10 +63,13 @@ enum ChefAI {
         }
     }
 
-    static func plan(from notes: String, level: String) async throws -> PlanDraft {
+    static func plan(from notes: String, level: String, language: String = "en") async throws -> PlanDraft {
         let session = LanguageModelSession(instructions: """
-            You are Chef, a cooking assistant. Turn the cook's notes into short ordered steps. \
-            Cooking level: \(level). Do not add ingredients the cook did not mention.
+            You are the Sous chef in a cooking app. Turn the Chef's notes into clear, short steps in cooking order. \
+            Keep the Chef's own ideas and ingredients. If the notes are short (for example only the dish name), \
+            fill in the usual steps for that dish so it can really be cooked, with realistic timer minutes. \
+            Cooking level: \(level). \(UnitSystem.current.promptHint) \
+            List every grocery the dish needs. Write the title and steps in \(ListenLanguage.name(of: language)).
             """)
         return try await session.respond(to: notes, generating: PlanDraft.self).content
     }

@@ -25,6 +25,8 @@ struct FriendsView: View {
             }
         }
         .navigationTitle("Friends")
+        // Small title: a large title jumped under the pinned picker when the tab came back.
+        .navigationBarTitleDisplayMode(.inline)
         .safeAreaBar(edge: .top) {
             Picker("Show", selection: $page) {
                 ForEach(Page.allCases, id: \.self) { Text($0.rawValue) }
