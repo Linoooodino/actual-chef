@@ -1,5 +1,13 @@
 # Progress (newest first)
 
+## 2027-01-01 – More human voice
+- New `ChefVoice.swift` (Speaker moved out of OnboardingView.swift).
+- Skips the robotic Eloquence and novelty voices; ranks Personal Voice > Premium > Enhanced > standard.
+- Speaks sentence by sentence with a 0.12 s pause; standard voices a touch slower.
+- Settings › Chef's voice › "Choose a voice": every natural English voice grouped by quality, with preview, checkmark, "Automatic", and "Use my Personal Voice".
+- Saved as `@AppStorage("voiceID")` (empty = automatic). Voice list refreshes when you download a new voice.
+- 4 new tests (154 pass).
+
 ## 2027-01-01 – New Kintsugi icon
 
 - `AppIcon-Kintsugi` and `IconKintsugi` replaced with the pictures from ChefKintsugiIcon.zip: a solid clay hat mended with gold seams. Brown on cream in light mode, pale stone on black in dark mode. Same names, so no code changes.

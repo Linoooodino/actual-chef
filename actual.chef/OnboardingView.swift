@@ -124,22 +124,30 @@ struct MusicVoiceSections: View {
     var allowsLikeAll = false
     @AppStorage("genres") private var genres = ""
     @AppStorage("voice") private var voice = "female"   // "female" or "male"
+    @AppStorage("voiceID") private var voiceID = ""     // a voice you picked yourself; empty = automatic
 
     var body: some View {
         GenrePicker(genres: $genres, allowsLikeAll: allowsLikeAll)
         Section {
-            Picker("Voice", selection: $voice) {
-                Text("Female").tag("female")
-                Text("Male").tag("male")
+            if voiceID.isEmpty {
+                Picker("Voice", selection: $voice) {
+                    Text("Female").tag("female")
+                    Text("Male").tag("male")
+                }
+                .pickerStyle(.segmented)
             }
-            .pickerStyle(.segmented)
-            Button("Hear it") { Speaker.shared.say("Hi chef, shall we cook?", voice: voice) }
+            NavigationLink {
+                VoicePickerView()
+            } label: {
+                LabeledContent("Choose a voice", value: voiceID.isEmpty ? "Automatic" : (Speaker.shared.voiceInfo(for: voice)?.name ?? "Automatic"))
+            }
+            Button("Hear it") { Speaker.shared.say("Hi chef. Shall we cook something nice tonight?", voice: voice) }
         } header: {
             Text("Chef's voice")
         } footer: {
             if let info = Speaker.shared.voiceInfo(for: voice) {
                 Text(info.canImprove
-                     ? "Chef speaks with \(info.name). For a more natural voice, download an Enhanced or Premium English voice in the iPhone's Settings › Accessibility › Spoken Content › Voices."
+                     ? "Chef speaks with \(info.name). For a much more human voice, download a Premium English voice (for example Zoe or Evan) in the iPhone's Settings › Accessibility › Spoken Content › Voices › English, or use your Personal Voice."
                      : "Chef speaks with \(info.name).")
             }
         }
@@ -187,75 +195,3 @@ struct MusicPlayTest: View {
     }
 }
 
-@MainActor final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
-    static let shared = Speaker()
-    private let synthesizer = AVSpeechSynthesizer()
-
-    override init() {
-        super.init()
-        synthesizer.delegate = self
-    }
-
-    /// True while Chef is talking, so hands-free mode doesn't hear its own voice as a command.
-    var isSpeaking: Bool { synthesizer.isSpeaking }
-
-    /// Stops talking straight away, e.g. when you start speaking to Chef.
-    func stop() {
-        synthesizer.stopSpeaking(at: .immediate)
-    }
-
-    /// The voice Chef uses for that gender, and whether a nicer one could be downloaded.
-    func voiceInfo(for voice: String) -> (name: String, canImprove: Bool)? {
-        guard let chosen = Self.bestVoice(male: voice == "male") else { return nil }
-        let quality = switch chosen.quality {
-        case .premium: " (Premium)"
-        case .enhanced: " (Enhanced)"
-        default: ""
-        }
-        return (chosen.name + quality, chosen.quality == .default)
-    }
-
-    /// Looking up voices is slow, so remember the result per gender.
-    private var voiceCache: [String: AVSpeechSynthesisVoice?] = [:]
-
-    func say(_ text: String, voice: String) {
-        // Don't talk inside Xcode previews.
-        guard ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] != "1" else { return }
-        let utterance = AVSpeechUtterance(string: text)
-        if !voice.isEmpty {
-            if voiceCache[voice] == nil { voiceCache[voice] = Self.bestVoice(male: voice == "male") }
-            utterance.voice = voiceCache[voice] ?? nil
-        }
-        startAudio()
-        synthesizer.stopSpeaking(at: .immediate)
-        synthesizer.speak(utterance)
-    }
-
-    /// The best-sounding English voice of that gender on this iPhone, in your English (UK, US…) if there is one.
-    private static func bestVoice(male: Bool) -> AVSpeechSynthesisVoice? {
-        let gender: AVSpeechSynthesisVoiceGender = male ? .male : .female
-        let english = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("en") && $0.gender == gender }
-        let local = english.filter { $0.language == AVSpeechSynthesisVoice.currentLanguageCode() }
-        return (local.isEmpty ? english : local).max { $0.quality.rawValue < $1.quality.rawValue }
-    }
-
-    /// Without this, iOS treats Chef's voice like a game sound and mutes it when the phone is on silent.
-    /// Your music gets quieter while Chef talks, then comes back.
-    private func startAudio() {
-        let session = AVAudioSession.sharedInstance()
-        // While hands-free is listening, the microphone setup already plays sound: leave it alone.
-        guard session.category != .playAndRecord else { return }
-        try? session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
-        try? session.setActive(true)
-    }
-
-    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        Task { @MainActor in self.stopAudio() }
-    }
-
-    private func stopAudio() {
-        let session = AVAudioSession.sharedInstance()
-        guard !synthesizer.isSpeaking, session.category == .playback else { return }
-        try? session.setActive(false, options: .notifyOthersOnDeactivation)   // your music gets loud again
-    }
-}

@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import AVFoundation
 import SwiftUI
 import SwiftData
 import Testing
@@ -1328,5 +1329,35 @@ struct VoiceFeedbackTests {
                 #expect(HatVideo.url(gold: gold, dark: dark) != nil)
             }
         }
+    }
+}
+
+struct HumanVoiceTests {
+    @Test func robotVoicesAreSkipped() {
+        #expect(VoiceRules.isRobotic(identifier: "com.apple.eloquence.en-US.Rocko", isNovelty: false))
+        #expect(VoiceRules.isRobotic(identifier: "com.apple.speech.synthesis.voice.Bubbles", isNovelty: true))
+        #expect(!VoiceRules.isRobotic(identifier: "com.apple.voice.premium.en-US.Zoe", isNovelty: false))
+    }
+
+    @Test func naturalVoicesRankFirst() {
+        let personal = VoiceRules.rank(quality: .default, isPersonal: true)
+        let premium = VoiceRules.rank(quality: .premium, isPersonal: false)
+        let enhanced = VoiceRules.rank(quality: .enhanced, isPersonal: false)
+        let standard = VoiceRules.rank(quality: .default, isPersonal: false)
+        #expect(personal > premium)
+        #expect(premium > enhanced)
+        #expect(enhanced > standard)
+    }
+
+    @Test func speaksSentenceBySentence() {
+        let parts = VoiceRules.sentences("Chop the onion. Then fry it gently! Ready?")
+        #expect(parts == ["Chop the onion.", "Then fry it gently!", "Ready?"])
+        #expect(VoiceRules.sentences("Timer set for 5 minutes.") == ["Timer set for 5 minutes."])
+    }
+
+    @Test func standardVoicesSpeakSlightlySlower() {
+        let premium = VoiceRules.rate(rank: 3)
+        let standard = VoiceRules.rate(rank: 1)
+        #expect(standard < premium)
     }
 }
