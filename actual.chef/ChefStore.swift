@@ -15,7 +15,7 @@ enum ChefStore {
         do {
             return try ModelContainer(for: Gadget.self, PantryItem.self, ShoppingItem.self,
                                       Meal.self, ProjectPlan.self, FriendRating.self, ProjectMessage.self,
-                                      Suggestion.self)
+                                      Suggestion.self, ScanLesson.self)
         } catch {
             fatalError("Couldn't open Chef's database: \(error)")
         }

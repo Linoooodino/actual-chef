@@ -134,3 +134,26 @@ nonisolated struct SenseNote: Codable, Hashable, Sendable {
         self.kind = kind; self.text = text; self.food = food; self.date = date
     }
 }
+
+/// Something the Chef taught Chef after a scan. For photos: a small cut-out of the food (only the box the
+/// Chef drew, never the whole photo) and its "feature print" for comparing. For receipts: only a scrambled
+/// code of the receipt line, never the photo or the text. Every field has a default so old data migrates.
+@Model final class ScanLesson {
+    /// "photo" or "receipt".
+    var kind: String = "photo"
+    var name: String = ""
+    /// Fridge, Shelf or Freezer.
+    var place: String = "Fridge"
+    @Attribute(.externalStorage) var cutout: Data?
+    /// Vision's description of the cut-out, used to spot the same food in later photos.
+    var featurePrint: Data?
+    /// Scrambled code of a receipt line (SHA-256); the text itself is never saved.
+    var lineCode: String = ""
+    var date: Date = Date.now
+
+    init(kind: String, name: String, place: String, cutout: Data? = nil, featurePrint: Data? = nil,
+         lineCode: String = "", date: Date = .now) {
+        self.kind = kind; self.name = name; self.place = place; self.cutout = cutout
+        self.featurePrint = featurePrint; self.lineCode = lineCode; self.date = date
+    }
+}

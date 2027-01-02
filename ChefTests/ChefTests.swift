@@ -16,7 +16,7 @@ import Testing
 @MainActor
 private func makeContainer() throws -> ModelContainer {
     try ModelContainer(for: Gadget.self, PantryItem.self, ShoppingItem.self,
-                       Meal.self, ProjectPlan.self, FriendRating.self, ProjectMessage.self, Suggestion.self,
+                       Meal.self, ProjectPlan.self, FriendRating.self, ProjectMessage.self, Suggestion.self, ScanLesson.self,
                        configurations: ModelConfiguration(isStoredInMemoryOnly: true))
 }
 
@@ -1607,5 +1607,83 @@ struct DishMusicTests {
         #expect(text.contains("Missing drawing: Yuzu kosho"))
         #expect(text.contains("Wrong date: Tofu (Fridge, 3 Jan)"))
         #expect(text.contains("Other: Bigger timer"))
+    }
+}
+
+@MainActor struct ScanLessonTests {
+    @Test func receiptCodeNeverContainsTheText() throws {
+        let code = try #require(ScanLessons.code(forLine: "GOUDA JUNG SCHEIB. 2,49 A"))
+        #expect(code.count == 64)                              // SHA-256, as hex
+        #expect(!code.lowercased().contains("gouda"))
+        #expect(!code.lowercased().contains("scheib"))
+        // The same product with another price or tax letter gets the same code.
+        #expect(ScanLessons.code(forLine: "Gouda jung Scheib 1,99 B") == code)
+        #expect(ScanLessons.code(forLine: "2,49") == nil)      // too short to tell apart
+    }
+
+    @Test func taughtReceiptLinesAreFoundAgain() throws {
+        let code = try #require(ScanLessons.code(forLine: "JA! H-MILCH 3,5% 1,09 A"))
+        let found = ScanLessons.taughtFoods(inLines: ["BROT 2,19 A", "ja! H-Milch 3,5%   1,15 A", "SUMME 3,34"],
+                                            codes: [code: "Milk"])
+        #expect(found == ["Milk"])
+    }
+
+    @Test func cutoutIsOnlyTheBoxAndSmall() throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let photo = try #require(UIGraphicsImageRenderer(size: CGSize(width: 2000, height: 1500), format: format)
+            .image { ctx in UIColor.orange.setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 2000, height: 1500)) }.cgImage)
+        let cutout = try #require(ScanLessons.crop(photo, to: CGRect(x: 0.1, y: 0.2, width: 0.25, height: 0.3)))
+        #expect(cutout.width == 500 && cutout.height == 450)
+        let jpeg = try #require(ScanLessons.smallJPEG(cutout))
+        let small = try #require(UIImage(data: jpeg))
+        #expect(max(small.size.width, small.size.height) <= 320)
+    }
+
+    @Test func lessonsKeepNoPhoto() throws {
+        let context = ModelContext(try makeContainer())
+        context.insert(ScanLesson(kind: ScanLessons.receipt, name: "Milk", place: "Fridge",
+                                  lineCode: ScanLessons.code(forLine: "H-MILCH 3,5%") ?? ""))
+        let lesson = try #require(try context.fetch(FetchDescriptor<ScanLesson>()).first)
+        #expect(lesson.cutout == nil)
+        #expect(lesson.featurePrint == nil)
+        #expect(!lesson.lineCode.lowercased().contains("milch"))
+    }
+
+    @Test func regionsCoverThePhotoInThreeSizes() {
+        let regions = ScanLessons.regions(width: 1000, height: 750)
+        #expect(regions.count < 120)                           // the same work for every scan
+        #expect(regions.allSatisfy { $0.minX >= 0 && $0.minY >= 0 && $0.maxX <= 1.001 && $0.maxY <= 1.001 })
+        #expect(Set(regions.map { ($0.width * 1000).rounded() }).count == 3)
+    }
+
+    /// Vision's comparing model only runs on a real iPhone; the simulator can't create it.
+    nonisolated static var onRealDevice: Bool {
+        #if targetEnvironment(simulator)
+        false
+        #else
+        true
+        #endif
+    }
+
+    @Test(.enabled(if: onRealDevice, "Vision feature prints need a real iPhone"))
+    func matchingFindsAFoodYouTaught() async throws {
+        func shelf(_ foods: [(String, CGRect)]) -> CGImage? {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            return UIGraphicsImageRenderer(size: CGSize(width: 1000, height: 750), format: format).image { ctx in
+                UIColor(red: 0.93, green: 0.9, blue: 0.85, alpha: 1).setFill()
+                ctx.fill(CGRect(x: 0, y: 0, width: 1000, height: 750))
+                for (name, rect) in foods { UIImage(named: name)?.draw(in: rect) }
+            }.cgImage
+        }
+        let first = try #require(shelf([("FoodApples", CGRect(x: 60, y: 80, width: 260, height: 260)),
+                                        ("FoodMilk", CGRect(x: 380, y: 60, width: 240, height: 300))]))
+        let later = try #require(shelf([("FoodCheese", CGRect(x: 40, y: 420, width: 260, height: 260)),
+                                        ("FoodApples", CGRect(x: 600, y: 120, width: 300, height: 300))]))
+        let apples = try #require(ScanLessons.crop(first, to: CGRect(x: 0.05, y: 0.09, width: 0.28, height: 0.38)))
+        let print = try await ScanLessons.featurePrint(of: apples)
+        let found = await ScanLessons.matches(in: later, known: [.init(name: "Apples", print: print)])
+        #expect(found == ["Apples"])
     }
 }

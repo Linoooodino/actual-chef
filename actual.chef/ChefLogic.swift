@@ -864,6 +864,8 @@ struct ScanCandidate: Identifiable, Equatable {
     var include: Bool
     /// You already have food with this name at home.
     var alreadyHave: Bool
+    /// Found because the Chef taught Chef this food after an earlier scan.
+    var taught = false
 }
 
 enum ScanReview {

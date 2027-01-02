@@ -1,5 +1,13 @@
 # Progress (newest first)
 
+## 2 January 2027: Teach Chef what a scan missed, and a suggestions box
+- After a scan, "Check what Chef found" has **Show Chef what it missed**. On photos you draw a box around the food and name it. On receipts you tap the line and say which food it is.
+- Chef remembers it on the iPhone. For photos it keeps only the cut-out inside your box (max 320 px) and Vision's feature print. For receipts it keeps only a SHA-256 code of the line, never the photo or the text.
+- Next scans: taught foods are spotted again and marked "You taught me this". Photos are compared piece by piece (about 90 pieces, off the main thread, only the 40 newest lessons per place). The AI is also told which foods the household usually keeps. Taught receipt lines are recognised by their code.
+- Settings → Help Chef get better → **What Chef has learned**: cut-outs and receipt lines. Swipe to forget one, or forget everything.
+- Settings → **Suggestions**: write one (Missing drawing, Wrong date, Scan, Other), see foods without a drawing, share all as text. Quick ways in: long-press food at home ("Suggest a drawing", "Suggest: wrong date"), or swipe right on a scan row ("Chef got this wrong").
+- Vision's feature prints don't run in the simulator, so the matching test only runs on a real iPhone. The match threshold (0.55) still needs checking with real photos.
+
 ## 1 January 2027: Tap outside closes Today, clean Today card, move food at home
 - Cook: tapping anywhere outside the Today card now closes it. A short tap and a swipe are handled by one gesture, so they can't block each other.
 - The Today card is clean: plain wall colour with no kintsugi seams or brush texture.

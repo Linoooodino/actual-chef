@@ -12,7 +12,7 @@ import SwiftUI
 import UIKit
 import VisionKit
 
-enum ReceiptLines {
+nonisolated enum ReceiptLines {
     /// Lines that are never food: deposit, discounts, totals, tax, payment, card and loyalty lines, shop details.
     private static let skipWords = [
         "pfand", "leergut", "rabatt", "nachlass", "coupon", "gutschein", "aktion", "summe", "zwischensumme", "total",
@@ -83,15 +83,19 @@ extension ChefAI {
 enum ReceiptReader {
     /// Food on the receipt, ready for the review list. With Apple Intelligence the names are in English
     /// and matched to the catalog; without it you get the product lines (switched off) to pick yourself.
-    static func foods(in images: [CGImage]) async throws -> (names: [String], usedAI: Bool) {
+    /// `taught` maps the scrambled codes of receipt lines the Chef taught to their food; those come back
+    /// as `taughtNames` even when the AI misses them.
+    static func foods(in images: [CGImage], taught: [String: String] = [:]) async throws
+        -> (names: [String], usedAI: Bool, taughtNames: [String]) {
         var lines: [String] = []
         for image in images { lines += try await TextReader.lines(in: image, layout: .rows) }
+        let taughtNames = ScanLessons.taughtFoods(inLines: lines, codes: taught)
         let products = ReceiptLines.productLines(lines)
         if ChefAI.unavailableReason == nil, let english = try? await ChefAI.receiptFoods(fromLines: products),
            !english.isEmpty {
-            return (english.map { OfferMatching.catalogName(for: $0) ?? $0 }, true)
+            return (english.map { OfferMatching.catalogName(for: $0) ?? $0 }, true, taughtNames)
         }
-        return (products, false)
+        return (products, false, taughtNames)
     }
 
     /// The photo at full size, turned upright, for reading small print.

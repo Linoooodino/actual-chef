@@ -41,6 +41,29 @@ enum TextReader {
         return order(pieces, layout: layout)
     }
 
+    /// One piece of text and where it is (0…1, from the top left), for tapping a line on a receipt.
+    struct Box: Identifiable, Equatable {
+        let id = UUID()
+        var text: String
+        var rect: CGRect
+    }
+
+    /// Every piece of text in an image with its place. Only kept in memory while the Chef points at a line.
+    static func boxes(in image: CGImage) async throws -> [Box] {
+        var request = RecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.recognitionLanguages = [Locale.Language(identifier: "de-DE"), Locale.Language(identifier: "en-US")]
+        let observations = try await request.perform(on: image)
+        return observations.compactMap { observation in
+            guard let text = observation.topCandidates(1).first?.string.trimmingCharacters(in: .whitespaces),
+                  !text.isEmpty else { return nil }
+            let box = observation.boundingBox
+            // Vision measures y from the bottom; flip it so the rectangle is measured from the top.
+            return Box(text: text, rect: CGRect(x: box.origin.x, y: 1 - box.origin.y - box.height,
+                                                width: box.width, height: box.height))
+        }
+    }
+
     /// Puts recognised pieces in reading order (separate from Vision so it can be tested).
     static func order(_ pieces: [Piece], layout: Layout) -> [String] {
         switch layout {

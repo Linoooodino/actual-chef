@@ -10,7 +10,10 @@ import SwiftUI
 
 struct ScanReviewView: View {
     @State var rows: [ScanCandidate]
+    /// The scanned photo or receipt pages, so the Chef can point at what Chef missed (kept in memory only).
+    var teach: TeachSource? = nil
     let onAdd: ([ScanCandidate]) -> Void
+    @State private var isTeaching = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
 
@@ -39,6 +42,9 @@ struct ScanReviewView: View {
                         Text("Switch off or swipe away anything that's wrong. Swipe right to tell Chef it got something wrong. ~ dates are a cautious guess, not a safety check.")
                     }
                     Section {
+                        if teach != nil {
+                            Button("Show Chef what it missed", systemImage: "hand.point.up.left") { isTeaching = true }
+                        }
                         Button("Add something Chef missed", systemImage: "plus") {
                             rows.append(ScanCandidate(name: "", place: rows.last?.place ?? "Fridge", bestBy: nil,
                                                       bestByIsGuess: false, include: true, alreadyHave: false))
@@ -48,6 +54,19 @@ struct ScanReviewView: View {
                 .listRowBackground(Color.paintCard)
             }
             .paintedList(.shop)
+            .sheet(isPresented: $isTeaching) {
+                if let teach {
+                    TeachChefView(source: teach) { name, place in
+                        if let index = rows.firstIndex(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+                            rows[index].include = true
+                        } else {
+                            let date = PantryLogic.estimatedUseBy(for: name, place: place)
+                            rows.append(ScanCandidate(name: name, place: place, bestBy: date, bestByIsGuess: date != nil,
+                                                      include: true, alreadyHave: false, taught: true))
+                        }
+                    }
+                }
+            }
             .navigationTitle("Check what Chef found")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -90,6 +109,11 @@ private struct ScanReviewRow: View {
                 Toggle(isOn: $row.include) {
                     TextField("Food", text: $row.name, prompt: Text("Food").foregroundStyle(Color.inkSecondary)).font(.body.weight(.semibold))
                 }
+            }
+            if row.taught {
+                Label("You taught me this", systemImage: "graduationcap")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             if row.alreadyHave {
                 Label("You already have this", systemImage: "checkmark.circle")

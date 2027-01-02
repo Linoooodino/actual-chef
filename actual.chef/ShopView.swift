@@ -63,6 +63,10 @@ struct PantryList: View {
     @State private var scanMessage: String?
     /// What the last scan found, waiting for you to check it.
     @State private var review: [ScanCandidate]?
+    /// The photo or receipt pages of the scan being checked, so the Chef can point at what Chef missed.
+    /// Only in memory; cleared as soon as the check screen closes.
+    @State private var teachSource: TeachSource?
+    @Query private var lessons: [ScanLesson]
 
     private let columns = [GridItem(.adaptive(minimum: 100), spacing: 10)]
     private var inPlace: [PantryItem] { PantryLogic.sorted(items.filter { $0.place == place }, by: sort) }
@@ -131,8 +135,8 @@ struct PantryList: View {
             .padding()
         }
         .sensoryFeedback(.impact(weight: .light), trigger: addedToList)
-        .sheet(isPresented: Binding(get: { review != nil }, set: { if !$0 { review = nil } })) {
-            ScanReviewView(rows: review ?? []) { rows in
+        .sheet(isPresented: Binding(get: { review != nil }, set: { if !$0 { review = nil; teachSource = nil } })) {
+            ScanReviewView(rows: review ?? [], teach: teachSource) { rows in
                 let added = ScanReview.add(rows, existing: items, in: context)
                 scanMessage = added == 0 ? "Nothing new added." : "Added \(added) item\(added == 1 ? "" : "s")."
                 if scanKind == Self.receipt {
@@ -304,9 +308,21 @@ struct PantryList: View {
                 scanMessage = "Couldn't read that photo."
                 return
             }
-            let found = try await ChefAI.foods(in: image, placeName: PantryLogic.displayName(for: scanKind))
-            let rows = ScanReview.candidates(from: found.map { ($0, scanKind) }, existing: items)
-            if rows.isEmpty { scanMessage = "Chef didn't find any food in that photo." } else { review = rows }
+            // What the Chef taught for this place: the 40 newest, so scans stay just as quick after lots of teaching.
+            let taught = lessons.filter { $0.kind == ScanLessons.photo && $0.place == scanKind }
+                .sorted { $0.date > $1.date }
+                .prefix(40)
+            let known = taught.compactMap { lesson in lesson.featurePrint.map { ScanLessons.Known(name: lesson.name, print: $0) } }
+            let usual = Array(Set(taught.map(\.name)))
+            let found = try await ChefAI.foods(in: image, placeName: PantryLogic.displayName(for: scanKind), usual: usual)
+            let spotted = await ScanLessons.matches(in: image, known: known)
+            var rows = ScanReview.candidates(from: (found + spotted).map { ($0, scanKind) }, existing: items)
+            let foundKeys = Set(found.map { ScanReview.clean($0).lowercased() })
+            for index in rows.indices where !foundKeys.contains(rows[index].name.lowercased()) { rows[index].taught = true }
+            teachSource = .photo(image, place: scanKind)
+            // Even when Chef found nothing, open the check screen so the Chef can show what it missed.
+            if rows.isEmpty { scanMessage = "Chef didn't find any food in that photo. Show it what's there." }
+            review = rows
         } catch {
             print("ChefAI.foods failed:", error)
             scanMessage = "Chef couldn't read that photo. Try another one, or add food by hand."
@@ -320,18 +336,32 @@ struct PantryList: View {
         isScanning = true
         scanMessage = nil
         defer { isScanning = false; receiptPages = nil }
-        guard let (names, usedAI) = try? await ReceiptReader.foods(in: pages) else {
+        let codes = Dictionary(lessons.filter { $0.kind == ScanLessons.receipt && !$0.lineCode.isEmpty }
+            .map { ($0.lineCode, $0.name) }, uniquingKeysWith: { first, _ in first })
+        guard let (names, usedAI, taughtNames) = try? await ReceiptReader.foods(in: pages, taught: codes) else {
             scanMessage = "Chef couldn't read that receipt. Try again in good light, flat on a table."
             return
         }
-        let rows = ScanReview.candidates(from: names.map { ($0, ReceiptReader.place(for: $0)) }, existing: items,
+        var rows = ScanReview.candidates(from: names.map { ($0, ReceiptReader.place(for: $0)) }, existing: items,
                                          switchedOn: usedAI)
-        if rows.isEmpty {
-            scanMessage = "Chef didn't find any food on that receipt."
-        } else {
-            if !usedAI { scanMessage = "Switch on the lines that are food, and give them a short name." }
-            review = rows
+        // Lines the Chef taught earlier: switched on and marked, even without Apple Intelligence.
+        for name in taughtNames {
+            let clean = ScanReview.clean(name)
+            if let index = rows.firstIndex(where: { $0.name.caseInsensitiveCompare(clean) == .orderedSame }) {
+                rows[index].include = !rows[index].alreadyHave
+            } else if let row = ScanReview.candidates(from: [(clean, ReceiptReader.place(for: clean))], existing: items).first {
+                var taught = row
+                taught.taught = true
+                rows.insert(taught, at: 0)
+            }
         }
+        teachSource = .receipt(pages)
+        if rows.isEmpty {
+            scanMessage = "Chef didn't find any food on that receipt. Show it which lines are food."
+        } else if !usedAI {
+            scanMessage = "Switch on the lines that are food, and give them a short name."
+        }
+        review = rows
     }
 
     private var tickOffTitle: String {

@@ -20,6 +20,8 @@ struct SettingsView: View {
     @State private var addedSamples = false
     @Query private var suggestions: [Suggestion]
     private var suggestionCount: Int { suggestions.count }
+    @Query private var lessons: [ScanLesson]
+    private var lessonCount: Int { lessons.count }
 
     var body: some View {
         Form {
@@ -61,10 +63,19 @@ struct SettingsView: View {
                             Label("Suggestions", systemImage: "lightbulb")
                         }
                     }
+                    NavigationLink {
+                        LearnedView()
+                    } label: {
+                        LabeledContent {
+                            if lessonCount > 0 { Text("\(lessonCount)") }
+                        } label: {
+                            Label("What Chef has learned", systemImage: "graduationcap")
+                        }
+                    }
                 } header: {
                     Text("Help Chef get better")
                 } footer: {
-                    Text("Note missing drawings, wrong dates or scans that went wrong. They stay on your iPhone.")
+                    Text("Note missing drawings, wrong dates or scans that went wrong, and see what Chef learned from your scans. Everything stays on your iPhone.")
                 }
                 Section {
                     Button("Add sample meals and groceries", systemImage: "wand.and.stars") {

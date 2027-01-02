@@ -76,12 +76,18 @@ enum ChefAI {
 
     /// Food in a photo of the user's fridge, pantry or freezer. The user's choice sets the place,
     /// so the model only has to name what it clearly sees.
-    static func foods(in image: CGImage, placeName: String) async throws -> [String] {
-        let session = LanguageModelSession(instructions: """
+    /// `usual`: foods the Chef taught Chef for this place, so the model looks out for them.
+    static func foods(in image: CGImage, placeName: String, usual: [String] = []) async throws -> [String] {
+        var instructions = """
             You look at a photo of someone's \(placeName.lowercased()). List only food and drink you can clearly see \
             and recognise. Never guess what might be hidden behind or inside something. \
             Use short English names like "Milk", "Eggs", "Carrots". Each food once.
-            """)
+            """
+        if !usual.isEmpty {
+            instructions += " This household often keeps: \(usual.prefix(30).joined(separator: ", ")). "
+                + "Look out for these, but still list only what you can really see."
+        }
+        let session = LanguageModelSession(instructions: instructions)
         let response = try await session.respond(generating: FoodList.self) {
             "List the food you can clearly see in this photo."
             Attachment(image)
