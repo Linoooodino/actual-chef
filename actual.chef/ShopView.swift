@@ -107,6 +107,17 @@ struct PantryList: View {
                                             }
                                         }
                                     }
+                                    if FoodArt.match(item.name) == nil {
+                                        Button("Suggest a drawing", systemImage: Suggestions.symbol(for: Suggestions.missingDrawing)) {
+                                            Suggestions.add(kind: Suggestions.missingDrawing, food: item.name, in: context)
+                                        }
+                                    }
+                                    Button("Suggest: wrong date", systemImage: Suggestions.symbol(for: Suggestions.wrongDate)) {
+                                        let date = item.bestBy.map { ($0.formatted(date: .abbreviated, time: .omitted)) } ?? "no date"
+                                        Suggestions.add(kind: Suggestions.wrongDate,
+                                                        text: "\(PantryLogic.displayName(for: item.place)), \(date)",
+                                                        food: item.name, in: context)
+                                    }
                                     Button("Delete", systemImage: "trash", role: .destructive) { context.delete(item) }
                                 }
                         }

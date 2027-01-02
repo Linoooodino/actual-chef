@@ -16,7 +16,7 @@ import Testing
 @MainActor
 private func makeContainer() throws -> ModelContainer {
     try ModelContainer(for: Gadget.self, PantryItem.self, ShoppingItem.self,
-                       Meal.self, ProjectPlan.self, FriendRating.self, ProjectMessage.self,
+                       Meal.self, ProjectPlan.self, FriendRating.self, ProjectMessage.self, Suggestion.self,
                        configurations: ModelConfiguration(isStoredInMemoryOnly: true))
 }
 
@@ -1577,5 +1577,35 @@ struct DishMusicTests {
     @Test func unknownFoodsFindNothing() {
         #expect(ShelfLife.find("Grandma's jam") == nil)
         #expect(ShelfLife.find("Unicorn dust") == nil)
+    }
+}
+
+@MainActor struct SuggestionTests {
+    @Test func suggestionsAreSavedOnceEach() throws {
+        let context = ModelContext(try makeContainer())
+        Suggestions.add(kind: Suggestions.missingDrawing, food: "Dragon fruit", in: context)
+        Suggestions.add(kind: Suggestions.missingDrawing, food: "dragon fruit", in: context)
+        Suggestions.add(kind: Suggestions.other, text: "Dark mode for the timer", in: context)
+        let all = try context.fetch(FetchDescriptor<Suggestion>())
+        #expect(all.count == 2)
+    }
+
+    @Test func onlyFoodsWithoutADrawingAreOffered() {
+        let done = [Suggestion(kind: Suggestions.missingDrawing, food: "Dragon fruit")]
+        let offered = Suggestions.foodsWithoutDrawing(["Milk", "Dragon fruit", "Yuzu kosho", "yuzu kosho", " "],
+                                                      alreadySuggested: done)
+        #expect(offered == ["Yuzu kosho"])      // Milk has a drawing, Dragon fruit was suggested already
+    }
+
+    @Test func shareTextListsEverySuggestion() {
+        let text = Suggestions.shareText([
+            Suggestion(kind: Suggestions.missingDrawing, food: "Yuzu kosho"),
+            Suggestion(kind: Suggestions.wrongDate, text: "Fridge, 3 Jan", food: "Tofu"),
+            Suggestion(kind: Suggestions.other, text: "Bigger timer"),
+        ])
+        #expect(text.hasPrefix("Suggestions for Chef"))
+        #expect(text.contains("Missing drawing: Yuzu kosho"))
+        #expect(text.contains("Wrong date: Tofu (Fridge, 3 Jan)"))
+        #expect(text.contains("Other: Bigger timer"))
     }
 }

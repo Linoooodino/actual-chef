@@ -18,6 +18,8 @@ struct SettingsView: View {
     @AppStorage("level") private var level = "Home cook"
     @AppStorage("coaching") private var coaching = "Hints"
     @State private var addedSamples = false
+    @Query private var suggestions: [Suggestion]
+    private var suggestionCount: Int { suggestions.count }
 
     var body: some View {
         Form {
@@ -49,6 +51,21 @@ struct SettingsView: View {
                     }
                 }
                 MusicVoiceSections()
+                Section {
+                    NavigationLink {
+                        SuggestionsView()
+                    } label: {
+                        LabeledContent {
+                            if suggestionCount > 0 { Text("\(suggestionCount)") }
+                        } label: {
+                            Label("Suggestions", systemImage: "lightbulb")
+                        }
+                    }
+                } header: {
+                    Text("Help Chef get better")
+                } footer: {
+                    Text("Note missing drawings, wrong dates or scans that went wrong. They stay on your iPhone.")
+                }
                 Section {
                     Button("Add sample meals and groceries", systemImage: "wand.and.stars") {
                         SampleData.insert(into: context)

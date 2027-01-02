@@ -5,12 +5,14 @@
 //  After every scan: check what Chef found, fix it, then add. Nothing is saved before "Add".
 //
 
+import SwiftData
 import SwiftUI
 
 struct ScanReviewView: View {
     @State var rows: [ScanCandidate]
     let onAdd: ([ScanCandidate]) -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var context
 
     private var count: Int { rows.filter(\.include).count }
 
@@ -21,10 +23,20 @@ struct ScanReviewView: View {
                     Section {
                         ForEach($rows) { $row in
                             ScanReviewRow(row: $row)
+                                .swipeActions(edge: .leading) {
+                                    // Chef saw something that isn't there: note it in the suggestions box.
+                                    Button("Chef got this wrong", systemImage: "exclamationmark.bubble") {
+                                        let name = row.name
+                                        Suggestions.add(kind: Suggestions.scan,
+                                                        text: "Chef found this, but it wasn't there", food: name, in: context)
+                                        withAnimation { rows.removeAll { $0.id == row.id } }
+                                    }
+                                    .tint(.orange)
+                                }
                         }
                         .onDelete { rows.remove(atOffsets: $0) }
                     } footer: {
-                        Text("Switch off or swipe away anything that's wrong. ~ dates are a cautious guess, not a safety check.")
+                        Text("Switch off or swipe away anything that's wrong. Swipe right to tell Chef it got something wrong. ~ dates are a cautious guess, not a safety check.")
                     }
                     Section {
                         Button("Add something Chef missed", systemImage: "plus") {

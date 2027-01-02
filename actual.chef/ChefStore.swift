@@ -14,7 +14,8 @@ enum ChefStore {
     static let container: ModelContainer = {
         do {
             return try ModelContainer(for: Gadget.self, PantryItem.self, ShoppingItem.self,
-                                      Meal.self, ProjectPlan.self, FriendRating.self, ProjectMessage.self)
+                                      Meal.self, ProjectPlan.self, FriendRating.self, ProjectMessage.self,
+                                      Suggestion.self)
         } catch {
             fatalError("Couldn't open Chef's database: \(error)")
         }

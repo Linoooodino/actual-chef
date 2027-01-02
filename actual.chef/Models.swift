@@ -119,3 +119,18 @@ nonisolated struct SenseNote: Codable, Hashable, Sendable {
 
     var isMine: Bool { author.isEmpty }
 }
+
+/// Something the Chef wants to tell about the app: a missing drawing, a wrong date, a scan that went wrong…
+/// Stays on the iPhone; the Chef can share all of them as text. Every field has a default so old data migrates.
+@Model final class Suggestion {
+    /// One of `Suggestions.kinds`.
+    var kind: String = "Other"
+    var text: String = ""
+    /// The food it's about, if any (e.g. the food that has no drawing).
+    var food: String = ""
+    var date: Date = Date.now
+
+    init(kind: String, text: String = "", food: String = "", date: Date = .now) {
+        self.kind = kind; self.text = text; self.food = food; self.date = date
+    }
+}
